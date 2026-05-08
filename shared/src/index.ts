@@ -12,4 +12,9 @@ export type {
   PullRequestEnvVars,
   WorkItemEnvVars,
 } from './env-var-contract.js';
+export {
+  createIdempotencyConfig,
+  type IdempotencyConfigBundle,
+  type IdempotencyRole,
+} from './idempotency-config.js';
 export type { RoutingEntry } from './routing.js';

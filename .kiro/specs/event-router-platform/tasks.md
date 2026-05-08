@@ -24,7 +24,7 @@
   - _Requirements: 2.1, 6.2, 11.1, 11.3, 11.4_
   - _Boundary: shared/routing,env-var-contract,azure-event-types_
 
-- [ ] 1.4 (P) Powertools Idempotency 設定 factory と prefix 直書きの CI ガードを実装する
+- [x] 1.4 (P) Powertools Idempotency 設定 factory と prefix 直書きの CI ガードを実装する
   - `shared/src/idempotency-config.ts` に `createIdempotencyConfig(role: "router" | "dispatcher" | "notifier")` factory を export し、`role` から `keyPrefix` を機械導出する。`keyPrefix` を引数に取る API は外部 export しない
   - `scripts/check-idempotency-prefix.sh` に `rg` ベースで factory 外の `keyPrefix:` リテラルおよび `'router|'` `'dispatcher|'` `'notifier|'` 直書きを検出する CI スクリプトを置く
   - **Observable**: factory 外で prefix を直書きした dummy ファイルを置いて `bash scripts/check-idempotency-prefix.sh` を実行すると非 0 で終了し、削除すると 0 で終了する
