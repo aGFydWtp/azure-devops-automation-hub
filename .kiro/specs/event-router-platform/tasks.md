@@ -9,7 +9,7 @@
   - **Observable**: ルートで `pnpm biome check .` と `pnpm tsc -b` がエラーなしで通り、空 package が認識される
   - _Requirements: 10.1, 10.9_
 
-- [ ] 1.2 (P) CanonicalEvent zod スキーマと推論型を `shared` に実装する
+- [x] 1.2 (P) CanonicalEvent zod スキーマと推論型を `shared` に実装する
   - `shared/src/canonical-event.ts` に PR / WorkItem / Build の `discriminatedUnion("kind", ...)` を含む `CanonicalEvent` zod スキーマと型を定義し、`schemaVersion: "1"` を必須にする
   - `correlationId` は `string().min(1)`、`traceId` は `string().uuid()`、`routing.logicalRouteId` は `string().min(1)` で固定
   - **Observable**: `shared` package 内のスキーマ単体テストで PR/WorkItem/Build の正常 fixture が parse 成功し、`subscriptionId`/`notificationId` 欠落 fixture は parse 失敗、`schemaVersion: "2"` の fixture は parse 失敗(後方互換破壊検知)
