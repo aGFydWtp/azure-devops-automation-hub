@@ -136,7 +136,7 @@
   - _Requirements: 6.3, 9.3_
   - _Boundary: lambda/dispatcher/throttle_
 
-- [ ] 3.6 Dispatcher handler(Powertools wrapped + outer-handler の sentinel catch)を組み上げる
+- [x] 3.6 Dispatcher handler(Powertools wrapped + outer-handler の sentinel catch)を組み上げる
   - `lambda/dispatcher/src/handler.ts` に `dispatchEventInner(event)` を Powertools `@idempotent` で wrap し、入口で `attemptLogGate(correlationId)` を呼んで `status=started` + `buildId` 検出時は StartBuild を呼ばず Powertools Completed を補修して return する
   - 通常経路: `resolveProjectName` → `startBuild` → `recordStarted(buildId)` → 正常 return(Powertools が Completed 書き込み)。**順序: `recordStarted` を Completed の前**
   - throttle 経路: allowlist ヒット時に `recordFailure(throttle)` → `sendMessageWithDelay` → `RequeuedForThrottleSignal` を throw(Powertools が IN_PROGRESS 削除)
@@ -326,3 +326,4 @@
 - **Node ローカル v22 警告**: dev 環境が Node v22 なので `pnpm install` 時に engines warn が出る。Lambda runtime / CI は Node 24 で行う前提。コード上の問題ではない。
 - **2.1 シグネチャシャープニング**: `AuthVerifier.verify(header)` は同期(design.md L725 の `Promise<AuthResult>` ではなく `AuthResult` を直接返す)。secret は constructor 注入で I/O 不要。`AuthResult = {ok:true} | {ok:false, reason: AuthFailureReason}` で reason は `missing_header | bad_prefix | bad_base64 | bad_format | auth_failed | too_long`。username/password mismatch は `auth_failed` に統合し credential enumeration を構造的に防ぐ。design.md L725/728 を maintainer がこの形に追従更新。Router handler (2.8) はこの reason を `rejected:auth` / `rejected:bad-request` の result_kind 分岐に使う。
 - **3.1 Powertools TS 2.33.0 gap**: design.md L752/L781/L988/L1239 が前提とする `inProgressExpiresAfterSeconds=90` は `@aws-lambda-powertools/idempotency@2.33.0` の `IdempotencyConfigOptions` に未公開(`node_modules/.../types/IdempotencyOptions.d.ts` で確認)。Powertools TS は `BasePersistenceLayer.saveInProgress` で `Date.now() + remainingTimeInMillis` から in-progress 失効を導出するため、`LambdaTimeout=30s` を CDK で固定すれば timing invariant `max(LambdaTimeout, in-progress) + VT < 300s` は `30 + 60 = 90s < 300s` でより厳しく成立(design の 150s 上限に余裕)。Powertools TS 上流が option を追加した場合、shared factory の `IdempotencyConfigOverrides = Omit<IdempotencyConfigOptions, 'expiresAfterSeconds'>` がコード変更なしに受理する形に設計済み。
+- **3.6 dispatcher:skipped 観測経路の Powertools 制約**: tasks.md L145 / design.md L381-382 が要求する `dispatcher:skipped` ログは Powertools `IdempotencyAlreadyCompleted` パスで本来発火すべきだが、Powertools TS は AlreadyCompleted 検出を public API で expose しない(wrapped function を invoke せず cached response を即返却する内部短絡)。handler は `:reconciled-skip-startbuild` / `:started` / `:in-progress-deferred` / `:throttled-requeued` / `:failed` の 5 経路をカバーする。SQS 再配信に対する Powertools cache hit は外部観測上 silent return として現れ、対応する `DispatcherResult` メトリクスの欠落で監視可能。Powertools TS が introspection seam を提供したら本ログを追加する。
