@@ -99,7 +99,7 @@
 ## Phase 3. Dispatcher Lambda implementation
 
 - [ ] 3. SQS → CodeBuild StartBuild の Dispatcher Lambda を実装する
-- [ ] 3.1 (P) Dispatcher 側 Powertools Idempotency 設定を実装する
+- [x] 3.1 (P) Dispatcher 側 Powertools Idempotency 設定を実装する
   - `lambda/dispatcher/src/idempotency.ts` に `createIdempotencyConfig("dispatcher")` 経由で `inProgressExpiresAfterSeconds=90`、TTL 元 SSM 参照(初期 14d)、`useLocalCache` を設定する
   - key は `correlationId` 一本(prefix は factory 内部で `dispatcher|`)
   - **Observable**: ユニットテストで Powertools `makeIdempotent` ラップ後の Powertools エラー型が型整合し、`keyPrefix` 直書きが含まれていない(CI スクリプトで gating)
@@ -325,3 +325,4 @@
 - **pnpm 確定**: ユーザー指示により `pnpm-workspace.yaml` を SoT とする。`engines.packageManager` で pnpm を pin。`workspaces` フィールドは package.json に置かない。
 - **Node ローカル v22 警告**: dev 環境が Node v22 なので `pnpm install` 時に engines warn が出る。Lambda runtime / CI は Node 24 で行う前提。コード上の問題ではない。
 - **2.1 シグネチャシャープニング**: `AuthVerifier.verify(header)` は同期(design.md L725 の `Promise<AuthResult>` ではなく `AuthResult` を直接返す)。secret は constructor 注入で I/O 不要。`AuthResult = {ok:true} | {ok:false, reason: AuthFailureReason}` で reason は `missing_header | bad_prefix | bad_base64 | bad_format | auth_failed | too_long`。username/password mismatch は `auth_failed` に統合し credential enumeration を構造的に防ぐ。design.md L725/728 を maintainer がこの形に追従更新。Router handler (2.8) はこの reason を `rejected:auth` / `rejected:bad-request` の result_kind 分岐に使う。
+- **3.1 Powertools TS 2.33.0 gap**: design.md L752/L781/L988/L1239 が前提とする `inProgressExpiresAfterSeconds=90` は `@aws-lambda-powertools/idempotency@2.33.0` の `IdempotencyConfigOptions` に未公開(`node_modules/.../types/IdempotencyOptions.d.ts` で確認)。Powertools TS は `BasePersistenceLayer.saveInProgress` で `Date.now() + remainingTimeInMillis` から in-progress 失効を導出するため、`LambdaTimeout=30s` を CDK で固定すれば timing invariant `max(LambdaTimeout, in-progress) + VT < 300s` は `30 + 60 = 90s < 300s` でより厳しく成立(design の 150s 上限に余裕)。Powertools TS 上流が option を追加した場合、shared factory の `IdempotencyConfigOverrides = Omit<IdempotencyConfigOptions, 'expiresAfterSeconds'>` がコード変更なしに受理する形に設計済み。
