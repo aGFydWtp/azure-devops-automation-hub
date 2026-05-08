@@ -21,24 +21,20 @@
 // I/O dependency. The `env` slug is read from `process.env.ENVIRONMENT`
 // (CDK injects it). A missing/empty `ENVIRONMENT` is fatal: the Router
 // cannot pick a parameter without it, so we throw a clear error rather than
-// silently fall back to a default that would cross environments.
-
-/**
- * Default fallback for the environment slug when `ENVIRONMENT` is not set.
- *
- * Used only by unit tests that do not need the real env wiring (the handler
- * reads from `process.env.ENVIRONMENT` at request time so production paths
- * are CDK-driven). Picked to be obviously non-production.
- */
-const DEFAULT_ENV_SLUG = 'dev';
+// silently fall back to a default that would cross environments
+// (Req 10.5: dev/staging/prod must not share a parameter path). The handler
+// catches this throw on the first SSM-bound code path and maps it to the
+// `error:unhandled` 500 terminal classification (design.md line 1225).
 
 /** Read the environment slug used to build SSM parameter paths. */
 function readEnv(): string {
   const raw = process.env.ENVIRONMENT;
-  if (raw !== undefined && raw !== '') {
-    return raw;
+  if (raw === undefined || raw === '') {
+    throw new Error(
+      'ENVIRONMENT is not set: Router Lambda requires CDK-injected ENVIRONMENT to build /event-router/{env}/... SSM paths (Req 10.5).',
+    );
   }
-  return DEFAULT_ENV_SLUG;
+  return raw;
 }
 
 /**

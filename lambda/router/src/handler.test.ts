@@ -244,6 +244,13 @@ beforeEach(() => {
   resetIdempotencyMock();
   vi.mocked(emitResult).mockClear();
 
+  // CDK injects ENVIRONMENT in production; tests must do the same so
+  // `ssm-paths.ts` can build /event-router/{env}/... paths (Req 10.5).
+  // ssm-paths is fail-fast on missing ENVIRONMENT, so absence of this line
+  // would surface as a 500 + `error:unhandled` rather than the per-test
+  // outcome under verification.
+  process.env.ENVIRONMENT = 'test';
+
   // Restore SSM defaults.
   ssmState.secureString = `${VALID_USER}:${VALID_PASS}`;
   ssmState.secureStringError = null;
@@ -523,6 +530,30 @@ describe('POST /webhooks/azure-devops — unhandled exception (design 1225)', ()
     const err = new Error('boom') as Error & { name: string };
     err.name = 'AccessDeniedException';
     ssmState.secureStringError = err;
+
+    const res = await postWebhook({
+      authHeader: basicAuth(VALID_USER, VALID_PASS),
+      body: buildPullRequestPayload(),
+    });
+
+    expect(res.status).toBe(500);
+    const json = (await res.json()) as Record<string, unknown>;
+    expect(json.error).toBe('internal');
+
+    const calls = vi.mocked(emitResult).mock.calls;
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.[0]).toMatchObject({
+      kind: 'terminal-error',
+      traceId: expect.any(String),
+      receivedAt: expect.any(String),
+    });
+  });
+
+  it('returns 500 + {error: "internal"} when ENVIRONMENT is not set (Req 10.5: must not silently cross environments)', async () => {
+    // Misconfigured Lambda: CDK forgot to inject ENVIRONMENT. The path
+    // builder in ssm-paths.ts must throw rather than fall back to a
+    // default that would let the handler read another environment's secret.
+    delete process.env.ENVIRONMENT;
 
     const res = await postWebhook({
       authHeader: basicAuth(VALID_USER, VALID_PASS),
