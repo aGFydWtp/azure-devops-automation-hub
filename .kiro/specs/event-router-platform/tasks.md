@@ -76,7 +76,7 @@
   - **Observable**: ユニットテストで `result-log.ts` が必ず 1 分類のみログ出力 + `RouterResult` メトリクスが対応 Dimensions で発行されること、redaction 経由でシークレット文字列がログ・メトリクスに現れないこと
   - _Requirements: 1.6, 1.7, 8.1, 8.3, 8.4, 10.3, 10.6_
 
-- [ ] 2.6 Router 側 Powertools Idempotency と dedup キー算出を実装する
+- [x] 2.6 Router 側 Powertools Idempotency と dedup キー算出を実装する
   - `lambda/router/src/idempotency.ts` に Phase 1 factory(`createIdempotencyConfig("router")`)経由で Powertools 設定を構築する。**factory 外で `keyPrefix:` を渡さない**
   - `deriveIdempotencyKey(canonical)` で PR / WorkItem / Build から resource-derived key(`pr|<eventType>|<repoId>|<prId>|<sourceCommit>` 等)を算出する
   - **Observable**: ユニットテストで PR/WorkItem/Build 各 kind から期待通りの key 文字列が返ること、`scripts/check-idempotency-prefix.sh` がこのモジュールを実行しても 0 で終了すること
