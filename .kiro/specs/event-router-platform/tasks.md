@@ -62,7 +62,7 @@
   - _Requirements: 2.2, 11.3_
   - _Boundary: lambda/router/normalize-azure-event_
 
-- [ ] 2.4 (P) eventType → logicalRouteId のコード同梱不変ルーティングテーブルを実装する
+- [x] 2.4 (P) eventType → logicalRouteId のコード同梱不変ルーティングテーブルを実装する
   - `lambda/router/src/route-table.ts` に `ROUTES: ReadonlyArray<RoutingEntry>` を `as const` で凍結し、`resolveRoute(eventType)` を実装する
   - 初期エントリは PR レビュー用(`git.pullrequest.created` / `git.pullrequest.updated` → `pr-review`)を最低 1 件入れ、buildspec 関連フィールドは型レベルで持たない
   - **Observable**: ユニットテストで既知 eventType が `RoutingEntry` を返し、未知 eventType は `undefined`、`ROUTES` への push/再代入が型エラーになる
