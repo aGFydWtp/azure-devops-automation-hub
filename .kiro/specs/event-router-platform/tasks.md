@@ -69,7 +69,7 @@
   - _Requirements: 2.1, 2.3, 2.4, 11.1_
   - _Boundary: lambda/router/route-table_
 
-- [ ] 2.5 SSM 取得・結果ログ・メトリクス・型ユーティリティを実装する
+- [x] 2.5 SSM 取得・結果ログ・メトリクス・型ユーティリティを実装する
   - `lambda/router/src/ssm.ts` に Powertools Parameters の cache 設定(初期 `cacheTtlSeconds=30`)込みで `getSecureString(path)` / `getString(path)` ラッパーを実装する
   - `lambda/router/src/result-log.ts` に `accepted` / `deduped` / `rejected:not-routed` / `rejected:auth` / `rejected:bad-request` の 1 つを必ず出力する構造化ログ関数を実装し、同時に **Powertools Metrics で `RouterResult` メトリクス(Dimensions: `result_kind`、`event_type`)を EMF 出力** する。Logger redaction 設定でシークレットの混入を排除
   - `lambda/router/src/types.ts` に Result 型(成功 / 各 rejected / transient error / terminal error)を定義する
