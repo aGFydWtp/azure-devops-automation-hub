@@ -9,6 +9,7 @@
     "clean": "tsc -b --clean"
   },
   "dependencies": {
-    "@event-router/shared": "workspace:*"
+    "@event-router/shared": "workspace:*",
+    "zod": "^4.4.3"
   }
 }

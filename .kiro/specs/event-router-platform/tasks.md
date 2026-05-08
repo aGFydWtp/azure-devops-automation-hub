@@ -55,7 +55,7 @@
   - _Requirements: 1.4, 4.1_
   - _Boundary: lambda/router/correlation_
 
-- [ ] 2.3 (P) Service Hook payload → CanonicalEvent 正規化を実装する
+- [x] 2.3 (P) Service Hook payload → CanonicalEvent 正規化を実装する
   - `lambda/router/src/normalize-azure-event.ts` に zod schema 経由で payload を `CanonicalEvent` へ変換するロジックを実装する
   - `eventType` の discriminated union(PR / WorkItem / Build)で `resource.kind` を切り、必須リソースフィールド欠落時は zod エラーを 400 に倒す
   - **Observable**: ユニットテストで PR/WorkItem/Build の実 payload fixture が CanonicalEvent に正しく変換され、必須フィールド欠落の payload は zod 例外を出す
