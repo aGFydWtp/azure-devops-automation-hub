@@ -41,7 +41,7 @@
 ## Phase 2. Router Lambda implementation
 
 - [ ] 2. Service Hook 受け口 Router Lambda を実装する
-- [ ] 2.1 (P) Basic 認証検証(定数時間比較)を実装する
+- [x] 2.1 (P) Basic 認証検証(定数時間比較)を実装する
   - `lambda/router/src/auth.ts` に `AuthVerifier.verify(authorizationHeader)` を実装し、ヘッダ欠落 / `Basic ` プレフィックス無 / base64 デコード失敗 / シークレット不一致を `ok: false` に倒す
   - `crypto.timingSafeEqual` でユーザー名 + パスワードを定数時間比較し、シークレット文字列を戻り値・例外メッセージに一切載せない
   - **Observable**: ユニットテストで正常ヘッダ → `ok: true`、6 種以上の不正ヘッダ(欠落/不正 prefix/不正 base64/ユーザー名違い/パスワード違い/長すぎ)が全て `ok: false` を返す
@@ -324,3 +324,4 @@
 - **1.2 → 2.2 / 2.3 observable redirect**: tasks.md 1.2 の "subscriptionId/notificationId 欠落 fixture parse 失敗" 観点は shared CanonicalEvent には載らない(design.md L1206/L1261)。Router task 2.2 の `correlation.ts` deriveCorrelationId が undefined を返す経路、2.3 の `normalize-azure-event.ts` の zod 失敗経路で観測する。
 - **pnpm 確定**: ユーザー指示により `pnpm-workspace.yaml` を SoT とする。`engines.packageManager` で pnpm を pin。`workspaces` フィールドは package.json に置かない。
 - **Node ローカル v22 警告**: dev 環境が Node v22 なので `pnpm install` 時に engines warn が出る。Lambda runtime / CI は Node 24 で行う前提。コード上の問題ではない。
+- **2.1 シグネチャシャープニング**: `AuthVerifier.verify(header)` は同期(design.md L725 の `Promise<AuthResult>` ではなく `AuthResult` を直接返す)。secret は constructor 注入で I/O 不要。`AuthResult = {ok:true} | {ok:false, reason: AuthFailureReason}` で reason は `missing_header | bad_prefix | bad_base64 | bad_format | auth_failed | too_long`。username/password mismatch は `auth_failed` に統合し credential enumeration を構造的に防ぐ。design.md L725/728 を maintainer がこの形に追従更新。Router handler (2.8) はこの reason を `rejected:auth` / `rejected:bad-request` の result_kind 分岐に使う。
