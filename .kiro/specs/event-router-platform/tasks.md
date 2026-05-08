@@ -113,7 +113,7 @@
   - _Requirements: 2.1, 10.3, 10.5, 11.1_
   - _Boundary: lambda/dispatcher/resolve-project_
 
-- [ ] 3.3 (P) Dispatch Attempt Log の reconciliation gate Read + upsert を実装する
+- [x] 3.3 (P) Dispatch Attempt Log の reconciliation gate Read + upsert を実装する
   - `lambda/dispatcher/src/attempt-log.ts` に `getStartedRecord(correlationId)`(`GetItem` + `ConsistentRead=true`)、`recordStarted(correlationId, eventType, buildId)`、`recordFailure(correlationId, eventType, reason)` を実装する
   - `UpdateItem` で `ADD attemptCount :one` + `SET firstReceivedAt = if_not_exists(firstReceivedAt, :now)` + `SET expiration = :ttl` を発行する
   - **Observable**: ユニットテストで `getStartedRecord` が `ConsistentRead=true` を含む `GetItemCommand` を送ること、`recordStarted` が `status=started` + `buildId` を upsert すること、初回 attempt で `firstReceivedAt` が今、再 attempt で旧値が保たれることを SDK mock で確認
