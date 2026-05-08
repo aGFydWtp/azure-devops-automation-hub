@@ -1,0 +1,44 @@
+# Node
+node_modules/
+npm-debug.log*
+.pnpm-debug.log*
+.yarn/
+.pnp.*
+
+# Build artifacts
+dist/
+build/
+out/
+*.tsbuildinfo
+
+# Test artifacts
+coverage/
+.nyc_output/
+
+# Env / secrets
+.env
+.env.*
+!.env.example
+
+# CDK
+infra/cdk/cdk.out/
+infra/cdk/.cdk.staging/
+
+# IDE / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Logs
+*.log
+logs/
+
+# Lambda esbuild outputs
+lambda/*/dist/
+lambda/*/.esbuild/
+
+# Local Claude/Codex caches (keep configs, exclude transient)
+.claude/local/
+.codex/local/
