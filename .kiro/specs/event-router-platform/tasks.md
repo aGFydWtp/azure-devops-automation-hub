@@ -16,7 +16,7 @@
   - _Requirements: 2.2, 11.3, 11.4_
   - _Boundary: shared/canonical-event_
 
-- [ ] 1.3 (P) RoutingEntry / 環境変数契約 / Azure event types を `shared` に実装する
+- [x] 1.3 (P) RoutingEntry / 環境変数契約 / Azure event types を `shared` に実装する
   - `shared/src/routing.ts` に `RoutingEntry`(`eventType` + `logicalRouteId` のみ、buildspec フィールド一切なし)を定義
   - `shared/src/env-var-contract.ts` に `BaseEnvVars` / `PullRequestEnvVars` / `WorkItemEnvVars` / `BuildEnvVars` の型ユニオンを定義
   - `shared/src/azure-event-types.ts` にサポート eventType の union 型 + ガード関数を定義
@@ -318,3 +318,9 @@
   - **Observable**: CloudWatch Logs / Metrics / Service Hook 履歴 / S3 list-object-versions / CodeBuild Builds API で各観測点が確認できる
   - _Requirements: 1.1, 1.3, 1.4, 1.7, 2.4, 4.2, 4.4, 5.4, 6.1, 6.3, 6.4, 7.1, 7.2, 7.3, 7.4, 9.3, 9.4, 10.1, 10.4, 10.6, 10.8, 11.1_
   - _Depends: 5.5, 5.6, 7.1, 7.2, 7.3_
+
+## Implementation Notes
+
+- **1.2 → 2.2 / 2.3 observable redirect**: tasks.md 1.2 の "subscriptionId/notificationId 欠落 fixture parse 失敗" 観点は shared CanonicalEvent には載らない(design.md L1206/L1261)。Router task 2.2 の `correlation.ts` deriveCorrelationId が undefined を返す経路、2.3 の `normalize-azure-event.ts` の zod 失敗経路で観測する。
+- **pnpm 確定**: ユーザー指示により `pnpm-workspace.yaml` を SoT とする。`engines.packageManager` で pnpm を pin。`workspaces` フィールドは package.json に置かない。
+- **Node ローカル v22 警告**: dev 環境が Node v22 なので `pnpm install` 時に engines warn が出る。Lambda runtime / CI は Node 24 で行う前提。コード上の問題ではない。
