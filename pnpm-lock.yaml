@@ -41,6 +41,9 @@ importers:
 
   lambda/router:
     dependencies:
+      '@aws-lambda-powertools/idempotency':
+        specifier: ^2.31.0
+        version: 2.33.0(@aws-sdk/client-dynamodb@3.1045.0)(@aws-sdk/lib-dynamodb@3.1045.0(@aws-sdk/client-dynamodb@3.1045.0))
       '@aws-lambda-powertools/logger':
         specifier: ^2.31.0
         version: 2.33.0(@aws-lambda-powertools/jmespath@2.33.0)
@@ -50,15 +53,24 @@ importers:
       '@aws-lambda-powertools/parameters':
         specifier: ^2.31.0
         version: 2.33.0(@aws-sdk/client-dynamodb@3.1045.0)(@aws-sdk/client-ssm@3.1045.0)(@aws-sdk/util-dynamodb@3.996.2(@aws-sdk/client-dynamodb@3.1045.0))
+      '@aws-sdk/client-dynamodb':
+        specifier: ^3.700.0
+        version: 3.1045.0
       '@aws-sdk/client-sqs':
         specifier: ^3.700.0
         version: 3.1045.0
       '@aws-sdk/client-ssm':
         specifier: ^3.700.0
         version: 3.1045.0
+      '@aws-sdk/lib-dynamodb':
+        specifier: ^3.700.0
+        version: 3.1045.0(@aws-sdk/client-dynamodb@3.1045.0)
       '@event-router/shared':
         specifier: workspace:*
         version: link:../../shared
+      hono:
+        specifier: ^4.12.16
+        version: 4.12.18
       zod:
         specifier: ^4.4.3
         version: 4.4.3
@@ -984,6 +996,10 @@ packages:
     resolution: {integrity: sha512-EykJT/Q1KjTWctppgIAgfSO0tKVuZUjhgMr17kqTumMl6Afv3EISleU7qZUzoXDFTAHTDC4NOoG/ZxU3EvlMPQ==}
     engines: {node: '>=8'}
 
+  hono@4.12.18:
+    resolution: {integrity: sha512-RWzP96k/yv0PQfyXnWjs6zot20TqfpfsNXhOnev8d1InAxubW93L11/oNUc3tQqn2G0bSdAOBpX+2uDFHV7kdQ==}
+    engines: {node: '>=16.9.0'}
+
   js-tokens@9.0.1:
     resolution: {integrity: sha512-mxa9E9ITFOt0ban3j6L5MpjwegGz6lBQmM1IJkWeBZGcMxto50+eWdjC/52xDbS2vy0k7vIMK0Fe2wfL9OQSpQ==}
 
@@ -1283,7 +1299,7 @@ snapshots:
       '@aws-sdk/util-user-agent-browser': 3.972.10
       '@aws-sdk/util-user-agent-node': 3.973.24
       '@smithy/config-resolver': 4.4.17
-      '@smithy/core': 3.23.17
+      '@smithy/core': 3.24.0
       '@smithy/fetch-http-handler': 5.3.17
       '@smithy/hash-node': 4.2.14
       '@smithy/invalid-dependency': 4.2.14
@@ -1407,7 +1423,7 @@ snapshots:
     dependencies:
       '@aws-sdk/types': 3.973.8
       '@aws-sdk/xml-builder': 3.972.22
-      '@smithy/core': 3.23.17
+      '@smithy/core': 3.24.0
       '@smithy/node-config-provider': 4.3.14
       '@smithy/property-provider': 4.2.14
       '@smithy/protocol-http': 5.3.14
@@ -1527,7 +1543,7 @@ snapshots:
   '@aws-sdk/dynamodb-codec@3.973.8':
     dependencies:
       '@aws-sdk/core': 3.974.8
-      '@smithy/core': 3.23.17
+      '@smithy/core': 3.24.0
       '@smithy/types': 4.14.1
       '@smithy/util-base64': 4.3.2
       tslib: 2.8.1
@@ -1542,7 +1558,7 @@ snapshots:
       '@aws-sdk/client-dynamodb': 3.1045.0
       '@aws-sdk/core': 3.974.8
       '@aws-sdk/util-dynamodb': 3.996.2(@aws-sdk/client-dynamodb@3.1045.0)
-      '@smithy/core': 3.23.17
+      '@smithy/core': 3.24.0
       '@smithy/smithy-client': 4.12.13
       '@smithy/types': 4.14.1
       tslib: 2.8.1
@@ -1582,7 +1598,7 @@ snapshots:
       '@aws-sdk/core': 3.974.8
       '@aws-sdk/types': 3.973.8
       '@aws-sdk/util-arn-parser': 3.972.3
-      '@smithy/core': 3.23.17
+      '@smithy/core': 3.24.0
       '@smithy/node-config-provider': 4.3.14
       '@smithy/protocol-http': 5.3.14
       '@smithy/signature-v4': 5.3.14
@@ -1630,7 +1646,7 @@ snapshots:
       '@aws-sdk/util-user-agent-browser': 3.972.10
       '@aws-sdk/util-user-agent-node': 3.973.24
       '@smithy/config-resolver': 4.4.17
-      '@smithy/core': 3.23.17
+      '@smithy/core': 3.24.0
       '@smithy/fetch-http-handler': 5.3.17
       '@smithy/hash-node': 4.2.14
       '@smithy/invalid-dependency': 4.2.14
@@ -2383,6 +2399,8 @@ snapshots:
     optional: true
 
   has-flag@4.0.0: {}
+
+  hono@4.12.18: {}
 
   js-tokens@9.0.1: {}
 

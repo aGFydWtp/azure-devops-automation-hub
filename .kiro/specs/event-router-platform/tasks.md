@@ -89,7 +89,7 @@
   - _Requirements: 5.1, 5.3, 5.4_
   - _Boundary: lambda/router/enqueue_
 
-- [ ] 2.8 Router handler.ts(Hono パイプライン)を組み上げる
+- [x] 2.8 Router handler.ts(Hono パイプライン)を組み上げる
   - `lambda/router/src/handler.ts` に `auth → 検証 → route 解決 → correlationId → normalize → Powertools wrapped(dedup + enqueue)→ result-log` の段階的早期リターンを実装し、`hono/aws-lambda` アダプタで export する
   - 一時障害 → **HTTP 503 + `Retry-After: 30`**、bootstrap 未完(`ParameterNotFound`)/未捕捉例外 → HTTP 500、`rejected:not-routed` / `deduped` → 200、`rejected:bad-request` → 400、`rejected:auth` → 401 を responder で分岐する
   - 成功時は `{ accepted: true, correlationId }` を返し、`traceId` を Powertools Logger contextual fields に伝播する
