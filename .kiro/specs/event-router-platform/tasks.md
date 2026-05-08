@@ -106,7 +106,7 @@
   - _Requirements: 4.2, 4.3, 4.4, 9.4_
   - _Boundary: lambda/dispatcher/idempotency_
 
-- [ ] 3.2 (P) logicalRouteId → 実 projectName の SSM 解決(キャッシュ付)を実装する
+- [x] 3.2 (P) logicalRouteId → 実 projectName の SSM 解決(キャッシュ付)を実装する
   - `lambda/dispatcher/src/resolve-project.ts` に Powertools Parameters(`cacheTtlSeconds=300`)で `/event-router/{env}/routing/{logicalRouteId}/project-name` を取得する関数を実装する
   - SSM から取得した文字列を `projectName` として返し、未存在は terminal 例外として throw(SSM/IAM ドリフトの検出 = DLQ 経由で表面化)
   - **Observable**: ユニットテストで SSM mock の値を変えてキャッシュ TTL 内なら同値、キャッシュ TTL 経過後に再取得されることを SDK call count で確認
