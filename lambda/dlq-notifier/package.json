@@ -9,6 +9,10 @@
     "clean": "tsc -b --clean"
   },
   "dependencies": {
+    "@aws-lambda-powertools/idempotency": "^2.31.0",
     "@event-router/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "aws-sdk-client-mock": "^4.1.0"
   }
 }
