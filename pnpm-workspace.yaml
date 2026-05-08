@@ -1,0 +1,7 @@
+packages:
+  - shared
+  - lambda/router
+  - lambda/dispatcher
+  - lambda/dlq-notifier
+  - infra/cdk
+  - scripts

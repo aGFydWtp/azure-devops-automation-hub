@@ -3,10 +3,10 @@
 ## Phase 1. Foundation: Workspace, lint/format, shared types
 
 - [ ] 1. ワークスペースと共通型の土台を整える
-- [ ] 1.1 npm workspaces + Biome + 共通 tsconfig + Node.js 24 ランタイム前提を確立する
-  - リポジトリルートに `package.json`(workspaces 指定: `infra/cdk`, `lambda/router`, `lambda/dispatcher`, `lambda/dlq-notifier`, `shared`, `scripts`)、`biome.json`(全 package 共通)、`tsconfig.base.json`(strict / Node.js 24 lib / ESM 設定)を配置する
-  - 各 package の `package.json` と `tsconfig.json` をテンプレ化し、`shared` を path alias で参照可能にする
-  - **Observable**: ルートで `npx biome check .` と `npx tsc -b` がエラーなしで通り、空 package が認識される
+- [x] 1.1 pnpm workspaces + Biome + 共通 tsconfig + Node.js 24 ランタイム前提を確立する
+  - リポジトリルートに `package.json`(`engines.packageManager` で pnpm を pin)、`pnpm-workspace.yaml`(packages: `infra/cdk`, `lambda/router`, `lambda/dispatcher`, `lambda/dlq-notifier`, `shared`, `scripts`)、`biome.json`(全 package 共通)、`tsconfig.base.json`(strict / Node.js 24 lib / ESM 設定)を配置する
+  - 各 package の `package.json` と `tsconfig.json` をテンプレ化し、`shared` を path alias / project reference で参照可能にする
+  - **Observable**: ルートで `pnpm biome check .` と `pnpm tsc -b` がエラーなしで通り、空 package が認識される
   - _Requirements: 10.1, 10.9_
 
 - [ ] 1.2 (P) CanonicalEvent zod スキーマと推論型を `shared` に実装する

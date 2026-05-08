@@ -60,6 +60,7 @@ AWS 関連の作業では `aws-core` skill 群と AWS MCP を優先利用する�
 - **Biome** を lint + formatter として採用(ESLint + Prettier は使わない)。リポジトリルートに単一の `biome.json` を置き、全 package で共有する
 - import 整列・未使用変数検出・スタイル整形は Biome に統一。CI の必須ゲートは `biome check`(lint + format 検証)+ `tsc --noEmit`
 - 1 worker = 1 ディレクトリの境界を尊重し、worker 間のコード共有は最小限の `shared/` パッケージ経由のみ
+- パッケージマネージャは **pnpm**(`pnpm-workspace.yaml` を SoT)。`engines.packageManager` で pnpm を pin して再現性を確保する
 
 ### Testing
 - Router Lambda: ユニットテスト必須(認証 / dedup / allowlist 分岐)

@@ -4,7 +4,7 @@
 
 **「同期層 / 非同期処理 / インフラ」の三分割 + 「処理種別ごとの worker 分離」**。共通基盤(Router、CDK スタック、buildspec の allowlist)は中央で管理し、イベント種別固有の処理はそれぞれ独立した worker ディレクトリに閉じる。worker 同士は直接依存しない。
 
-このプロジェクトは npm workspaces ベースのモノレポを想定する(各 worker / lambda が個別の package を持つ)。
+このプロジェクトは pnpm workspaces ベースのモノレポを想定する(各 worker / lambda が個別の package を持つ。`pnpm-workspace.yaml` がパッケージリストの SoT)。
 
 ## Directory Patterns
 

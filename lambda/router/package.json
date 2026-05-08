@@ -1,0 +1,14 @@
+{
+  "name": "@event-router/router",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/handler.js",
+  "scripts": {
+    "build": "tsc -b",
+    "clean": "tsc -b --clean"
+  },
+  "dependencies": {
+    "@event-router/shared": "workspace:*"
+  }
+}
