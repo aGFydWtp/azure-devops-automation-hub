@@ -83,7 +83,7 @@
   - _Requirements: 4.1, 4.2, 4.3, 4.4_
   - _Boundary: lambda/router/idempotency_
 
-- [ ] 2.7 SQS SendMessage ラッパー(retry / 503 経路の throw)を実装する
+- [x] 2.7 SQS SendMessage ラッパー(retry / 503 経路の throw)を実装する
   - `lambda/router/src/enqueue.ts` に `SQSClient` を保持する関数を実装し、SDK 既定 retry の後で持続失敗した時は専用例外を throw して handler が 503 + `Retry-After: 30` に変換できるようにする
   - **Observable**: ユニットテストで SQS mock を `always-throw` に設定すると `enqueue` が transient 例外を投げ、Powertools wrapped 関数の throw 経路に乗ること
   - _Requirements: 5.1, 5.3, 5.4_
