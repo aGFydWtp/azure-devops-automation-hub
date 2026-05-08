@@ -203,7 +203,7 @@
   - _Requirements: 1.7, 4.3, 10.1, 10.3, 10.5, 10.8_
   - _Boundary: infra/cdk/storage-stack_
 
-- [ ] 5.4 (P) Archive Stack(S3 Object Lock COMPLIANCE + KMS + Lifecycle)を実装する
+- [x] 5.4 (P) Archive Stack(S3 Object Lock COMPLIANCE + KMS + Lifecycle)を実装する
   - `infra/cdk/lib/archive-stack.ts` に S3 Bucket(`event-router-{env}-dlq-archive`、Versioning 有効、Object Lock 有効、デフォルト retention=90d COMPLIANCE)を作成する
   - KMS CMK(archive 用)、Bucket Policy で **`s3:DeleteObject` を全 principal Deny**、Lifecycle(30d Glacier IR / 180d Glacier Deep / 365d Expire)を設定する
   - **Observable**: `cdk synth` テンプレートに `ObjectLockEnabled: true`、`Mode: COMPLIANCE`、`Days: 90`、Bucket Policy の `Deny s3:DeleteObject *`、Lifecycle 3 ステージが含まれることを snapshot test で assert
