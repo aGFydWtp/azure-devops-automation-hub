@@ -170,7 +170,7 @@
   - _Requirements: 7.1, 7.2_
   - _Boundary: lambda/dlq-notifier/attempt-log,publish_
 
-- [ ] 4.4 Notifier handler の archive-first 4 ステップ順序を実装する
+- [x] 4.4 Notifier handler の archive-first 4 ステップ順序を実装する
   - `lambda/dlq-notifier/src/handler.ts` に EventBridge Scheduler 起動 → DLQ `ReceiveMessage(MaxMessages=10, VisibilityTimeout=120s)` → 各メッセージを Powertools wrapped 関数内で **STEP 1: S3 PutObject → STEP 2: SNS Publish → STEP 3: Powertools Completed → STEP 4: DLQ DeleteMessage** の順に処理する
   - STEP 1 失敗: Powertools throw 既定で IN_PROGRESS 削除 → SNS Publish 呼ばず → DLQ DeleteMessage 呼ばず(多重通知 0)
   - STEP 2 失敗: Powertools throw 既定で IN_PROGRESS 削除 → DLQ DeleteMessage 呼ばず、次回 Scheduler 起動で STEP 1 を冪等再実行 + STEP 2 再 Publish(SNS at-least-once)
