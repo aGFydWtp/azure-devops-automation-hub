@@ -188,7 +188,7 @@
   - **Observable**: 空 stack を返す状態で `cdk synth --context env=dev` が CloudFormation テンプレートを出力し、`AWS_PROFILE=invalid` でも synth が成功する(AWS API 非依存の pure 動作確認)
   - _Requirements: 10.1, 10.2, 10.5, 10.9_
 
-- [ ] 5.2 Route Registry SoT と CloudFormation Custom Resource を実装する
+- [x] 5.2 Route Registry SoT と CloudFormation Custom Resource を実装する
   - `infra/cdk/lib/route-registry.ts` に `logicalRouteId → projectName` の env 別配列を single source of truth として定義する
   - `infra/cdk/lib/route-validator.ts` に CloudFormation Custom Resource(`AwsCustomResource` ではなく `Provider` 経由の Lambda-backed)定義を置く。CDK Aspect / synth-time throw は使わない
   - `infra/cdk/lib/route-validator-handler.ts` に provider 実装(`onCreate` / `onUpdate` で `DescribeProjects`、不存在/AccessDenied で reject、`onDelete` は no-op)を実装する
