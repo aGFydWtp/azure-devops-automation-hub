@@ -163,7 +163,7 @@
   - _Requirements: 7.1, 7.2, 7.4_
   - _Boundary: lambda/dlq-notifier/archive_
 
-- [ ] 4.3 (P) Attempt Log Read 専用ラッパーと SNS Publish ラッパーを実装する
+- [x] 4.3 (P) Attempt Log Read 専用ラッパーと SNS Publish ラッパーを実装する
   - `lambda/dlq-notifier/src/attempt-log.ts` に `correlationId` で `GetItem` のみ行う Read 関数を実装する(Write 関数は export しない)
   - `lambda/dlq-notifier/src/publish.ts` に SNS `PublishCommand` ラッパーを実装し、message body に `eventType` / `correlationId` / `sqsMessageId` / `enqueuedAt` / `firstReceivedAt` / `lastFailureReason` / `lastAttemptAt` / `attemptCount` / `archiveS3Url` / `archiveS3VersionId` / `unparseable?: boolean` のみ含める(payload 本体・シークレットは含めない)
   - **Observable**: ユニットテストで `attempt-log` モジュールに `Update` / `Put` が export されていない、SNS Publish の mock に payload 本体が含まれず archiveS3Url / archiveS3VersionId が含まれることを assert
