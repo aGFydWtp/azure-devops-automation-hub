@@ -120,7 +120,7 @@
   - _Requirements: 4.2, 4.4, 6.3, 6.4, 7.2, 9.4_
   - _Boundary: lambda/dispatcher/attempt-log_
 
-- [ ] 3.4 (P) StartBuild ラッパー(3 フィールド限定 + idempotencyToken)を実装する
+- [x] 3.4 (P) StartBuild ラッパー(3 フィールド限定 + idempotencyToken)を実装する
   - `lambda/dispatcher/src/start-build.ts` に独自最小型 `StartBuildParams`(`projectName` / `environmentVariablesOverride` / `idempotencyToken` のみ)を定義し、`StartBuildCommandInput` への展開もこの 3 フィールドのみセットする
   - `idempotencyToken` を必須プロパティにして、付け忘れによる重複起動リスクを型レベルで防ぐ
   - **Observable**: スナップショットテストで `StartBuildCommandInput` mock の入力に `buildspecOverride` / `sourceVersion` / `artifactsOverride` が含まれていないこと + `idempotencyToken === correlationId` を assert(IaC 固定 buildspec への上書き経路が型レベルで存在しないことの構造的検証)
