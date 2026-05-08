@@ -196,7 +196,7 @@
   - _Requirements: 2.1, 2.4, 10.1, 11.1_
   - _Boundary: infra/cdk/route-registry,route-validator,route-validator-handler_
 
-- [ ] 5.3 (P) Storage Stack(DynamoDB Idempotency / Attempt Log + SSM String シェル)を実装する
+- [x] 5.3 (P) Storage Stack(DynamoDB Idempotency / Attempt Log + SSM String シェル)を実装する
   - `infra/cdk/lib/storage-stack.ts` に DynamoDB Idempotency Table(共有、`expiration` TTL、`removalPolicy: RETAIN`)+ Dispatch Attempt Log Table(`correlationId` PK、`expiration` TTL、`RETAIN`)を作成する
   - SSM `String` シェル(`router-ttl-seconds=21600` / `dispatcher-ttl-seconds=1209600` / `notifier-ttl-seconds=1209600` / `attempt-log-ttl-seconds=1209600` / `max-throttle-attempts=20` / `notifier/receive-max-messages=10` / `notifier/receive-visibility-timeout-seconds=120` / `dlq-archive/lock-retention-days=90` / SQS / SNS の各 ARN)を作成する
   - **Observable**: `cdk synth` テンプレートに 2 DynamoDB Table + 上記 SSM Parameter が含まれ、各 Table の TTL 属性が `expiration`、`DeletionPolicy: Retain` であることを snapshot test で assert
