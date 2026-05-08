@@ -156,7 +156,7 @@
   - _Requirements: 7.1_
   - _Boundary: lambda/dlq-notifier/idempotency_
 
-- [ ] 4.2 (P) S3 Archive PutObject ラッパー(Object Lock retention 自動付与)を実装する
+- [x] 4.2 (P) S3 Archive PutObject ラッパー(Object Lock retention 自動付与)を実装する
   - `lambda/dlq-notifier/src/archive.ts` に `archive(message)` を実装し、`PutObjectCommand` で key=`yyyy/MM/dd/{sqsMessageId}.json`、`Body=<DLQ メッセージ全文 JSON>`、`ContentType=application/json`、`ServerSideEncryption=aws:kms`、`ObjectLockMode=COMPLIANCE`、`ObjectLockRetainUntilDate=now+90d`(SSM `/event-router/{env}/dlq-archive/lock-retention-days` で可変)をセットする
   - `s3:DeleteObject` を呼ばないコードパスのみ提供
   - **Observable**: ユニットテストで `PutObjectCommand` の入力に `ObjectLockMode=COMPLIANCE` と `ObjectLockRetainUntilDate=now+90d` がセットされ、key が `yyyy/MM/dd/{sqsMessageId}.json` 形式で生成されることを SDK mock で assert
