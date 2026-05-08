@@ -18,3 +18,15 @@ export {
   type IdempotencyRole,
 } from './idempotency-config.js';
 export type { RoutingEntry } from './routing.js';
+// Worker-side defense-in-depth test fixtures (Requirement 11.4 / design.md
+// lines 47, 267, 652). The platform's dedup contract is fully owned by
+// Router 6h + Dispatcher 14d + StartBuild idempotencyToken 5min; these
+// fixtures are a handoff aid for worker-side CORRELATION_ID-based tests, not
+// a precondition of platform correctness.
+export {
+  BUILD_FIXTURE,
+  fixedCorrelationId,
+  fixedTraceId,
+  PR_FIXTURE,
+  WORK_ITEM_FIXTURE,
+} from './testing/fixtures.js';

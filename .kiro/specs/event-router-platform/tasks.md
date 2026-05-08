@@ -31,7 +31,7 @@
   - _Requirements: 4.1, 4.2, 4.3, 4.4, 9.4_
   - _Boundary: shared/idempotency-config, scripts/check-idempotency-prefix_
 
-- [ ] 1.5 (P) Worker spec 向け testing fixtures を `shared` に提供する
+- [x] 1.5 (P) Worker spec 向け testing fixtures を `shared` に提供する
   - `shared/src/testing/fixtures.ts` に PR / WorkItem / Build の `CanonicalEvent` fixture と固定 `correlationId` helper を export する
   - 設計の defense-in-depth 注記(本基盤 contract は完結、fixtures は副作用保護検証用)を JSDoc で残す
   - **Observable**: 別 package(例: `lambda/dispatcher` の test)から `import` して PR fixture を取得し、`CanonicalEvent` zod schema の parse が通る
