@@ -48,7 +48,7 @@
   - _Requirements: 1.1, 1.2, 1.3, 1.6_
   - _Boundary: lambda/router/auth_
 
-- [ ] 2.2 (P) 決定論的 correlationId 算出と traceId 採番を実装する
+- [x] 2.2 (P) 決定論的 correlationId 算出と traceId 採番を実装する
   - `lambda/router/src/correlation.ts` に `deriveCorrelationId({subscriptionId, notificationId})` を実装し、欠落時は `undefined` を返す(handler が 400 に変換)。`subscriptionId:notificationId` の `:` 結合のみ
   - `traceId` は別ユーティリティで UUIDv4 を採番し、ログ・メトリクスの相関 ID として `correlationId` と並走させる(冪等キーには使わない)
   - **Observable**: ユニットテストで同一 `subscriptionId:notificationId` を 2 回呼んで同一値を返すこと、片方欠落で `undefined` を返すことを確認
