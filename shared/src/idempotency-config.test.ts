@@ -62,6 +62,22 @@ describe('createIdempotencyConfig (Requirements 4.1, 4.2, 4.3, 4.4, 9.4 — desi
     expect(cfg.config.constructor.name).toBe('IdempotencyConfig');
   });
 
+  it('allows Powertools config overrides without allowing TTL or keyPrefix injection', () => {
+    const cfg = createIdempotencyConfig('router', {
+      eventKeyJmesPath: 'idempotencyKey',
+      throwOnNoIdempotencyKey: true,
+      responseHook: () => ({ outcome: 'deduped' }),
+    });
+
+    expect(cfg.keyPrefix).toBe('router|');
+    expect(cfg.config.eventKeyJmesPath).toBe('idempotencyKey');
+    expect(cfg.config.throwOnNoIdempotencyKey).toBe(true);
+    expect(cfg.config.responseHook?.({ outcome: 'enqueued' }, {} as never)).toEqual({
+      outcome: 'deduped',
+    });
+    expect(cfg.config.expiresAfterSeconds).toBe(21600);
+  });
+
   it('does NOT export any API that accepts keyPrefix as an argument (type-level closure of direct-set path)', () => {
     // The factory is the only allowed surface. Enumerate exports and ensure
     // no exported function name suggests caller-controlled prefix injection.

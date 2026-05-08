@@ -134,6 +134,13 @@ describe('emitResult — exactly one log + one metric per call (Req 8.1, 8.3)', 
         kind: 'accepted',
         eventType: 'git.pullrequest.created',
         correlationId: 'sub-1:notif-1',
+        traceId: '11111111-2222-4333-8444-555555555555',
+        receivedAt: '2026-05-08T12:00:00.000Z',
+        resourceIds: {
+          repositoryId: 'repo-1',
+          pullRequestId: 10,
+          sourceCommit: 'abc123',
+        },
       },
       expectedKind: 'accepted',
       expectedEventType: 'git.pullrequest.created',
@@ -218,6 +225,30 @@ describe('emitResult — exactly one log + one metric per call (Req 8.1, 8.3)', 
       expect(emf.event_type).toBe(tc.expectedEventType);
     });
   }
+
+  it('preserves observability metadata on the structured log payload', () => {
+    emitResult({
+      kind: 'accepted',
+      eventType: 'git.pullrequest.created',
+      correlationId: 'sub-1:notif-1',
+      traceId: '11111111-2222-4333-8444-555555555555',
+      receivedAt: '2026-05-08T12:00:00.000Z',
+      resourceIds: {
+        repositoryId: 'repo-1',
+        pullRequestId: 10,
+        sourceCommit: 'abc123',
+      },
+    });
+
+    const line = findResultLogLine();
+    expect(line.traceId).toBe('11111111-2222-4333-8444-555555555555');
+    expect(line.receivedAt).toBe('2026-05-08T12:00:00.000Z');
+    expect(line.resourceIds).toMatchObject({
+      repositoryId: 'repo-1',
+      pullRequestId: 10,
+      sourceCommit: 'abc123',
+    });
+  });
 });
 
 describe('emitResult — secret redaction (Req 1.6, 8.4)', () => {
@@ -264,6 +295,26 @@ describe('emitResult — secret redaction (Req 1.6, 8.4)', () => {
     if ('Authorization' in line) {
       expect(line.Authorization).toBe(REDACTED);
     }
+  });
+
+  it('redacts sensitive-looking nested fields inside resourceIds metadata', () => {
+    emitResult({
+      kind: 'accepted',
+      eventType: 'git.pullrequest.created',
+      correlationId: 'sub-1:notif-1',
+      resourceIds: {
+        repositoryId: 'repo-1',
+        token: KNOWN_SECRET,
+      },
+    });
+
+    const all = stdoutWrites.join('\n');
+    expect(all).not.toContain(KNOWN_SECRET);
+    const line = findResultLogLine();
+    expect(line.resourceIds).toMatchObject({
+      repositoryId: 'repo-1',
+      token: REDACTED,
+    });
   });
 
   it('does not echo a known secret string across ANY of the five result kinds', () => {

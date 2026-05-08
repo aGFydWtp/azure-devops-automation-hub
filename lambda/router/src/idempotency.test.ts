@@ -138,6 +138,11 @@ describe('getRouterIdempotencyConfig (Requirements 4.1, 4.2, 4.3, 4.4 — design
     expect(bundle.persistenceStore.constructor.name).toBe('DynamoDBPersistenceLayer');
     expect(bundle.config).toBeDefined();
     expect(bundle.config.constructor.name).toBe('IdempotencyConfig');
+    expect(bundle.config.eventKeyJmesPath).toBe('idempotencyKey');
+    expect(bundle.config.throwOnNoIdempotencyKey).toBe(true);
+    expect(bundle.config.responseHook?.({ outcome: 'enqueued' }, {} as never)).toEqual({
+      outcome: 'deduped',
+    });
     // The role-derived prefix is present on the bundle (factory output).
     // The expected value is composed at runtime from non-literal fragments
     // so that the CI guard (scripts/check-idempotency-prefix.sh) does not

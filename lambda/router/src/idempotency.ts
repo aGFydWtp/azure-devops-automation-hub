@@ -58,9 +58,15 @@ import {
  */
 export function getRouterIdempotencyConfig(): IdempotencyConfigBundle {
   // The factory is the SOLE allowed entry point for prefix derivation.
-  // No prefix argument is passed — the role string `"router"` is the only
-  // input, and the factory maps it mechanically to the persistence prefix.
-  return createIdempotencyConfig('router');
+  // No prefix argument is passed — the role string `"router"` is the input
+  // that maps mechanically to the persistence prefix. The event key path is
+  // fixed to the resource-derived `idempotencyKey`, so volatile fields such as
+  // traceId / receivedAt / serializedCanonical never affect dedup.
+  return createIdempotencyConfig('router', {
+    eventKeyJmesPath: 'idempotencyKey',
+    throwOnNoIdempotencyKey: true,
+    responseHook: () => ({ outcome: 'deduped' }),
+  });
 }
 
 /**

@@ -95,10 +95,11 @@ const wellFormedBuildPayload = {
 };
 
 const LOGICAL_ROUTE = 'pr-review';
+const TRACE_ID = '11111111-2222-4333-8444-555555555555';
 
 describe('normalizeAzureEvent — happy paths (Requirement 2.2)', () => {
   it('normalises a well-formed pull-request Service Hook payload to CanonicalEvent', () => {
-    const result = normalizeAzureEvent(wellFormedPullRequestPayload, LOGICAL_ROUTE);
+    const result = normalizeAzureEvent(wellFormedPullRequestPayload, LOGICAL_ROUTE, TRACE_ID);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 
@@ -122,10 +123,7 @@ describe('normalizeAzureEvent — happy paths (Requirement 2.2)', () => {
       expect(reparsed.resource.sourceCommit).toBe('abc1234567890');
       expect(reparsed.resource.mergeCommitId).toBe('def4567890123');
     }
-    // traceId is per-invocation UUIDv4; just assert shape.
-    expect(reparsed.traceId).toMatch(
-      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
-    );
+    expect(reparsed.traceId).toBe(TRACE_ID);
     // receivedAt is ISO datetime.
     expect(() => z.string().datetime().parse(reparsed.receivedAt)).not.toThrow();
   });
@@ -138,7 +136,7 @@ describe('normalizeAzureEvent — happy paths (Requirement 2.2)', () => {
         lastMergeCommit: undefined,
       },
     };
-    const result = normalizeAzureEvent(payload, LOGICAL_ROUTE);
+    const result = normalizeAzureEvent(payload, LOGICAL_ROUTE, TRACE_ID);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.canonical.resource.kind).toBe('pull_request');
@@ -148,7 +146,7 @@ describe('normalizeAzureEvent — happy paths (Requirement 2.2)', () => {
   });
 
   it('normalises a well-formed work-item Service Hook payload to CanonicalEvent', () => {
-    const result = normalizeAzureEvent(wellFormedWorkItemPayload, 'work-item-classifier');
+    const result = normalizeAzureEvent(wellFormedWorkItemPayload, 'work-item-classifier', TRACE_ID);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 
@@ -164,7 +162,7 @@ describe('normalizeAzureEvent — happy paths (Requirement 2.2)', () => {
   });
 
   it('normalises a well-formed build Service Hook payload to CanonicalEvent', () => {
-    const result = normalizeAzureEvent(wellFormedBuildPayload, 'build-summary');
+    const result = normalizeAzureEvent(wellFormedBuildPayload, 'build-summary', TRACE_ID);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 
@@ -184,7 +182,7 @@ describe('normalizeAzureEvent — missing top-level fields (redirected from task
   it('returns reason "missing_subscriptionId" when subscriptionId is absent', () => {
     const { subscriptionId: _drop, ...rest } = wellFormedPullRequestPayload;
     void _drop;
-    const result = normalizeAzureEvent(rest, LOGICAL_ROUTE);
+    const result = normalizeAzureEvent(rest, LOGICAL_ROUTE, TRACE_ID);
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.reason).toBe('missing_subscriptionId');
@@ -195,6 +193,7 @@ describe('normalizeAzureEvent — missing top-level fields (redirected from task
     const result = normalizeAzureEvent(
       { ...wellFormedPullRequestPayload, subscriptionId: '' },
       LOGICAL_ROUTE,
+      TRACE_ID,
     );
     expect(result.ok).toBe(false);
     if (result.ok) return;
@@ -204,7 +203,7 @@ describe('normalizeAzureEvent — missing top-level fields (redirected from task
   it('returns reason "missing_notificationId" when notificationId is absent', () => {
     const { notificationId: _drop, ...rest } = wellFormedPullRequestPayload;
     void _drop;
-    const result = normalizeAzureEvent(rest, LOGICAL_ROUTE);
+    const result = normalizeAzureEvent(rest, LOGICAL_ROUTE, TRACE_ID);
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.reason).toBe('missing_notificationId');
@@ -214,6 +213,7 @@ describe('normalizeAzureEvent — missing top-level fields (redirected from task
     const result = normalizeAzureEvent(
       { ...wellFormedPullRequestPayload, notificationId: '' },
       LOGICAL_ROUTE,
+      TRACE_ID,
     );
     expect(result.ok).toBe(false);
     if (result.ok) return;
@@ -221,14 +221,14 @@ describe('normalizeAzureEvent — missing top-level fields (redirected from task
   });
 
   it('returns reason "missing_or_invalid_payload" when input is null', () => {
-    const result = normalizeAzureEvent(null, LOGICAL_ROUTE);
+    const result = normalizeAzureEvent(null, LOGICAL_ROUTE, TRACE_ID);
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.reason).toBe('missing_or_invalid_payload');
   });
 
   it('returns reason "missing_or_invalid_payload" when input is not an object', () => {
-    const result = normalizeAzureEvent('not-an-object', LOGICAL_ROUTE);
+    const result = normalizeAzureEvent('not-an-object', LOGICAL_ROUTE, TRACE_ID);
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.reason).toBe('missing_or_invalid_payload');
@@ -245,7 +245,7 @@ describe('normalizeAzureEvent — missing required resource fields (Requirement 
         lastMergeSourceCommit: { commitId: 'abc1234567890' },
       },
     };
-    const result = normalizeAzureEvent(payload, LOGICAL_ROUTE);
+    const result = normalizeAzureEvent(payload, LOGICAL_ROUTE, TRACE_ID);
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.reason).toBe('missing_required_resource_field');
@@ -261,7 +261,7 @@ describe('normalizeAzureEvent — missing required resource fields (Requirement 
         lastMergeSourceCommit: { commitId: 'abc1234567890' },
       },
     };
-    const result = normalizeAzureEvent(payload, LOGICAL_ROUTE);
+    const result = normalizeAzureEvent(payload, LOGICAL_ROUTE, TRACE_ID);
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.reason).toBe('missing_required_resource_field');
@@ -276,7 +276,7 @@ describe('normalizeAzureEvent — missing required resource fields (Requirement 
         // lastMergeSourceCommit omitted
       },
     };
-    const result = normalizeAzureEvent(payload, LOGICAL_ROUTE);
+    const result = normalizeAzureEvent(payload, LOGICAL_ROUTE, TRACE_ID);
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.reason).toBe('missing_required_resource_field');
@@ -291,7 +291,7 @@ describe('normalizeAzureEvent — missing required resource fields (Requirement 
         fields: { 'System.TeamProject': 'web-app' },
       },
     };
-    const result = normalizeAzureEvent(payload, 'work-item-classifier');
+    const result = normalizeAzureEvent(payload, 'work-item-classifier', TRACE_ID);
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.reason).toBe('missing_required_resource_field');
@@ -307,7 +307,7 @@ describe('normalizeAzureEvent — missing required resource fields (Requirement 
         fields: { 'System.TeamProject': 'web-app' },
       },
     };
-    const result = normalizeAzureEvent(payload, 'work-item-classifier');
+    const result = normalizeAzureEvent(payload, 'work-item-classifier', TRACE_ID);
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.reason).toBe('missing_required_resource_field');
@@ -324,7 +324,7 @@ describe('normalizeAzureEvent — missing required resource fields (Requirement 
         project: { name: 'web-app' },
       },
     };
-    const result = normalizeAzureEvent(payload, 'build-summary');
+    const result = normalizeAzureEvent(payload, 'build-summary', TRACE_ID);
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.reason).toBe('missing_required_resource_field');
@@ -340,7 +340,7 @@ describe('normalizeAzureEvent — missing required resource fields (Requirement 
         project: { name: 'web-app' },
       },
     };
-    const result = normalizeAzureEvent(payload, 'build-summary');
+    const result = normalizeAzureEvent(payload, 'build-summary', TRACE_ID);
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.reason).toBe('missing_required_resource_field');
@@ -353,7 +353,7 @@ describe('normalizeAzureEvent — unsupported eventType', () => {
       ...wellFormedPullRequestPayload,
       eventType: 'release.deployment.completed',
     };
-    const result = normalizeAzureEvent(payload, LOGICAL_ROUTE);
+    const result = normalizeAzureEvent(payload, LOGICAL_ROUTE, TRACE_ID);
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.reason).toBe('unsupported_eventType');
@@ -362,7 +362,7 @@ describe('normalizeAzureEvent — unsupported eventType', () => {
   it('returns reason "missing_or_invalid_payload" when eventType is missing', () => {
     const { eventType: _drop, ...rest } = wellFormedPullRequestPayload;
     void _drop;
-    const result = normalizeAzureEvent(rest, LOGICAL_ROUTE);
+    const result = normalizeAzureEvent(rest, LOGICAL_ROUTE, TRACE_ID);
     expect(result.ok).toBe(false);
     if (result.ok) return;
     // No eventType -> can't even determine the discriminator -> structurally

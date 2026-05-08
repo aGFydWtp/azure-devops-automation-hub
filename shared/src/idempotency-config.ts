@@ -27,6 +27,7 @@
 import { IdempotencyConfig } from '@aws-lambda-powertools/idempotency';
 import { DynamoDBPersistenceLayer } from '@aws-lambda-powertools/idempotency/dynamodb';
 import type { BasePersistenceLayer } from '@aws-lambda-powertools/idempotency/persistence';
+import type { IdempotencyConfigOptions } from '@aws-lambda-powertools/idempotency/types';
 
 /**
  * The three roles that share the DynamoDB Idempotency Table. The role is the
@@ -100,6 +101,8 @@ export interface IdempotencyConfigBundle {
   readonly keyPrefix: string;
 }
 
+export type IdempotencyConfigOverrides = Omit<IdempotencyConfigOptions, 'expiresAfterSeconds'>;
+
 function readTtlSeconds(role: IdempotencyRole): number {
   const env = ROLE_ENV[role];
   const raw = process.env[env.ttlEnv];
@@ -133,13 +136,16 @@ function readTableName(role: IdempotencyRole): string {
  * @param role - The Lambda role wiring this config: `'router'`, `'dispatcher'`, or `'notifier'`.
  * @returns Bundle to be passed/spread into Powertools `makeIdempotent`.
  */
-export function createIdempotencyConfig(role: IdempotencyRole): IdempotencyConfigBundle {
+export function createIdempotencyConfig(
+  role: IdempotencyRole,
+  configOverrides: IdempotencyConfigOverrides = {},
+): IdempotencyConfigBundle {
   const keyPrefix = ROLE_PREFIX[role];
   const expiresAfterSeconds = readTtlSeconds(role);
   const tableName = readTableName(role);
 
   const persistenceStore = new DynamoDBPersistenceLayer({ tableName });
-  const config = new IdempotencyConfig({ expiresAfterSeconds });
+  const config = new IdempotencyConfig({ ...configOverrides, expiresAfterSeconds });
 
   return Object.freeze({
     persistenceStore,

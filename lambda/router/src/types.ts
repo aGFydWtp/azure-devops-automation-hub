@@ -51,44 +51,53 @@
  *    only by the handler error branch; it MUST NOT contain raw exception
  *    messages that may include SDK request/response metadata.
  */
+export type RouterResourceIds = Readonly<Record<string, string | number>>;
+
+export interface RouterLogMetadata {
+  readonly traceId?: string;
+  readonly receivedAt?: string;
+  readonly correlationId?: string;
+  readonly resourceIds?: RouterResourceIds;
+}
+
 export type RouterResult =
-  | {
+  | ({
       readonly kind: 'accepted';
       readonly eventType: string;
       readonly correlationId: string;
-    }
-  | {
+    } & RouterLogMetadata)
+  | ({
       readonly kind: 'deduped';
       readonly eventType: string;
       readonly correlationId: string;
-    }
-  | {
+    } & RouterLogMetadata)
+  | ({
       readonly kind: 'rejected:not-routed';
       readonly eventType: string;
       readonly correlationId?: string;
-    }
-  | {
+    } & RouterLogMetadata)
+  | ({
       readonly kind: 'rejected:auth';
       readonly eventType?: string;
       readonly failureReason?: string;
-    }
-  | {
+    } & RouterLogMetadata)
+  | ({
       readonly kind: 'rejected:bad-request';
       readonly eventType?: string;
       readonly failureReason?: string;
-    }
-  | {
+    } & RouterLogMetadata)
+  | ({
       readonly kind: 'transient-error';
       readonly eventType?: string;
       readonly correlationId?: string;
       readonly cause?: string;
-    }
-  | {
+    } & RouterLogMetadata)
+  | ({
       readonly kind: 'terminal-error';
       readonly eventType?: string;
       readonly correlationId?: string;
       readonly cause?: string;
-    };
+    } & RouterLogMetadata);
 
 /**
  * Subset of `RouterResult.kind` that maps 1:1 to the `result_kind`

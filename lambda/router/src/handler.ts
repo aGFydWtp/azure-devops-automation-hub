@@ -25,14 +25,15 @@
 //   Every code path must end in exactly one `emitResult(...)` call.
 
 import {
-  IdempotencyItemAlreadyExistsError,
+  IdempotencyAlreadyInProgressError,
   makeIdempotent,
 } from '@aws-lambda-powertools/idempotency';
 import { Logger } from '@aws-lambda-powertools/logger';
+import type { CanonicalEvent, CanonicalEventResource } from '@event-router/shared';
 import { Hono } from 'hono';
 import { handle } from 'hono/aws-lambda';
 import { createAuthVerifier } from './auth.js';
-import { generateTraceId } from './correlation.js';
+import { deriveCorrelationId, generateTraceId } from './correlation.js';
 import { EnqueueTransientError, enqueue } from './enqueue.js';
 import { deriveIdempotencyKey, getRouterIdempotencyConfig } from './idempotency.js';
 import { normalizeAzureEvent } from './normalize-azure-event.js';
@@ -40,38 +41,18 @@ import { emitResult } from './result-log.js';
 import { resolveRoute } from './route-table.js';
 import { getSecureString, getString, isParameterNotFoundError } from './ssm.js';
 import { getAuthSharedSecretPath, getMainQueueUrlPath } from './ssm-paths.js';
+import type { RouterLogMetadata, RouterResourceIds } from './types.js';
 
 // ─── Logger ─────────────────────────────────────────────────────────────
 //
-// A handler-level Logger that lets us attach `traceId` and `correlationId`
-// as contextual fields once they are derived. The `result-log.ts` module
-// has its own dedicated Logger for the structured classification line; this
-// instance is for the surrounding error logs and trace-correlated context.
+// A handler-level Logger for surrounding error/warn lines. Request-scoped
+// fields are passed explicitly to each call instead of via appendKeys so warm
+// Lambda invocations cannot leak stale trace/correlation state across requests.
 const logger = new Logger({ serviceName: 'event-router' });
-
-// ─── Test-only override surface ─────────────────────────────────────────
-//
-// The handler is unit-tested without a real DynamoDB endpoint, so we admit
-// a deterministic test override that lets the test driver force the
-// dedup-hit branch without standing up Powertools' DDB persistence layer.
-// The override is `null` in production (Powertools owns the dedup decision).
-//
-// `_resetForTesting()` clears the override between tests; it is `_`-prefixed
-// to discourage runtime callers.
-
-type DedupForceMode = 'deduped' | null;
-
-let dedupForceMode: DedupForceMode = null;
-
-/** Test-only: force the next request to short-circuit through the deduped
- *  branch as if Powertools had detected an existing record. */
-export function _setDedupForceMode(mode: DedupForceMode): void {
-  dedupForceMode = mode;
-}
 
 /** Test-only: clear all module-internal state between tests. */
 export function _resetForTesting(): void {
-  dedupForceMode = null;
+  wrappedEnqueue = null;
 }
 
 // ─── Idempotency wrapping ───────────────────────────────────────────────
@@ -94,23 +75,22 @@ interface IdempotentEnqueueInput {
   readonly serializedCanonical: string;
 }
 
-async function enqueueInner(input: IdempotentEnqueueInput): Promise<void> {
-  // The dedup-force test hook short-circuits before the SQS call so unit
-  // tests can drive the deduped branch deterministically. In production,
-  // Powertools owns this branch via `IdempotencyItemAlreadyExistsError`.
-  if (dedupForceMode === 'deduped') {
-    throw new IdempotencyItemAlreadyExistsError('forced by test');
-  }
+interface EnqueueOutcome {
+  readonly outcome: 'enqueued' | 'deduped';
+}
+
+async function enqueueInner(input: IdempotentEnqueueInput): Promise<EnqueueOutcome> {
   await enqueue(input.queueUrl, input.serializedCanonical);
+  return { outcome: 'enqueued' };
 }
 
 // `makeIdempotent` is bound lazily so test-time mocks of
 // `getRouterIdempotencyConfig` are honoured (and so cold-start does not
 // instantiate a real DDB client when we never call the handler — the
 // bundle is only built when a request actually hits the dedup stage).
-let wrappedEnqueue: ((input: IdempotentEnqueueInput) => Promise<void>) | null = null;
+let wrappedEnqueue: ((input: IdempotentEnqueueInput) => Promise<EnqueueOutcome>) | null = null;
 
-function getWrappedEnqueue(): (input: IdempotentEnqueueInput) => Promise<void> {
+function getWrappedEnqueue(): (input: IdempotentEnqueueInput) => Promise<EnqueueOutcome> {
   if (wrappedEnqueue !== null) return wrappedEnqueue;
   // Spread the entire bundle so the per-role prefix flows through
   // mechanically — this module never spells the prefix property name in a
@@ -125,11 +105,10 @@ function getWrappedEnqueue(): (input: IdempotentEnqueueInput) => Promise<void> {
 export const app = new Hono();
 
 app.post('/webhooks/azure-devops', async (c) => {
-  // Generate a per-invocation trace ID up front so any error log carries
-  // it as a contextual field (design line 670: `traceId` is parallel to
-  // `correlationId` for log/metric correlation).
+  // Generate one per-request trace ID up front. It is then threaded through
+  // handler logs, result logs, and the CanonicalEvent payload.
   const traceId = generateTraceId();
-  logger.appendKeys({ traceId });
+  const ingressReceivedAt = new Date().toISOString();
 
   // ── 1. Bootstrap check: SSM SecureString (auth.shared-secret) ───────
   let secret: string;
@@ -142,12 +121,22 @@ app.post('/webhooks/azure-devops', async (c) => {
       // probation is acceptable here because the operator must finish the
       // bootstrap manually before retry has any chance of succeeding.
       logger.error('error:secret-bootstrap-missing', { traceId });
-      emitResult({ kind: 'terminal-error', cause: 'secret-bootstrap-missing' });
+      emitResult({
+        kind: 'terminal-error',
+        traceId,
+        receivedAt: ingressReceivedAt,
+        cause: 'secret-bootstrap-missing',
+      });
       return c.json({ error: 'secret-bootstrap-missing' }, 500);
     }
     // design.md line 1225: any other SSM error is unhandled.
     logger.error('error:unhandled', { traceId, cause: stringifyError(err) });
-    emitResult({ kind: 'terminal-error', cause: stringifyError(err) });
+    emitResult({
+      kind: 'terminal-error',
+      traceId,
+      receivedAt: ingressReceivedAt,
+      cause: stringifyError(err),
+    });
     return c.json({ error: 'internal' }, 500);
   }
 
@@ -155,7 +144,12 @@ app.post('/webhooks/azure-devops', async (c) => {
   if (colonIdx <= 0 || colonIdx === secret.length - 1) {
     // SecureString shape contract violation — treat as terminal/unhandled.
     logger.error('error:unhandled', { traceId, cause: 'secret-shape-invalid' });
-    emitResult({ kind: 'terminal-error', cause: 'secret-shape-invalid' });
+    emitResult({
+      kind: 'terminal-error',
+      traceId,
+      receivedAt: ingressReceivedAt,
+      cause: 'secret-shape-invalid',
+    });
     return c.json({ error: 'internal' }, 500);
   }
   const expectedUsername = secret.slice(0, colonIdx);
@@ -167,7 +161,12 @@ app.post('/webhooks/azure-devops', async (c) => {
   const verifier = createAuthVerifier({ username: expectedUsername, password: expectedPassword });
   const authResult = verifier.verify(c.req.header('authorization'));
   if (!authResult.ok) {
-    emitResult({ kind: 'rejected:auth', failureReason: authResult.reason });
+    emitResult({
+      kind: 'rejected:auth',
+      traceId,
+      receivedAt: ingressReceivedAt,
+      failureReason: authResult.reason,
+    });
     return c.json({ error: 'unauthorized' }, 401);
   }
 
@@ -177,7 +176,12 @@ app.post('/webhooks/azure-devops', async (c) => {
   try {
     rawPayload = await c.req.json();
   } catch {
-    emitResult({ kind: 'rejected:bad-request', failureReason: 'invalid_json' });
+    emitResult({
+      kind: 'rejected:bad-request',
+      traceId,
+      receivedAt: ingressReceivedAt,
+      failureReason: 'invalid_json',
+    });
     return c.json({ error: 'bad request', reason: 'invalid_json' }, 400);
   }
 
@@ -189,39 +193,54 @@ app.post('/webhooks/azure-devops', async (c) => {
   // the staged-early-return invariant (Req 1.8).
   const eventTypeRaw = isPlainObject(rawPayload) ? rawPayload.eventType : undefined;
   if (typeof eventTypeRaw !== 'string' || eventTypeRaw === '') {
-    emitResult({ kind: 'rejected:bad-request', failureReason: 'missing_eventType' });
+    emitResult({
+      kind: 'rejected:bad-request',
+      traceId,
+      receivedAt: ingressReceivedAt,
+      failureReason: 'missing_eventType',
+      resourceIds: extractRawResourceIds(rawPayload),
+    });
     return c.json({ error: 'bad request', reason: 'missing_eventType' }, 400);
   }
   const route = resolveRoute(eventTypeRaw);
   if (route === undefined) {
-    emitResult({ kind: 'rejected:not-routed', eventType: eventTypeRaw });
+    emitResult({
+      kind: 'rejected:not-routed',
+      eventType: eventTypeRaw,
+      ...buildRawLogMetadata(rawPayload, ingressReceivedAt, traceId),
+    });
     return c.json({ rejected: 'not-routed' }, 200);
   }
 
   // ── 5. Normalize → CanonicalEvent (correlationId derivation included) ─
-  const normResult = normalizeAzureEvent(rawPayload, route.logicalRouteId);
+  const normResult = normalizeAzureEvent(rawPayload, route.logicalRouteId, traceId);
   if (!normResult.ok) {
     if (normResult.reason === 'unsupported_eventType') {
       // Defence in depth: route-table allowlist already filtered, but
       // the normaliser also screens with `isAzureEventType`.
-      emitResult({ kind: 'rejected:not-routed', eventType: eventTypeRaw });
+      emitResult({
+        kind: 'rejected:not-routed',
+        eventType: eventTypeRaw,
+        ...buildRawLogMetadata(rawPayload, ingressReceivedAt, traceId),
+      });
       return c.json({ rejected: 'not-routed' }, 200);
     }
     emitResult({
       kind: 'rejected:bad-request',
       eventType: eventTypeRaw,
+      ...buildRawLogMetadata(rawPayload, ingressReceivedAt, traceId),
       failureReason: normResult.reason,
     });
     return c.json({ error: 'bad request', reason: normResult.reason }, 400);
   }
   const canonical = normResult.canonical;
-  logger.appendKeys({ correlationId: canonical.correlationId });
+  const canonicalLogMetadata = buildCanonicalLogMetadata(canonical);
 
   // ── 6. Idempotency-wrapped enqueue ──────────────────────────────────
   // The wrapped function performs (a) Powertools dedup record write +
-  // (b) SQS SendMessage. design line 711: Powertools throws
-  // `IdempotencyItemAlreadyExistsError` for an unexpired dedup hit,
-  // which we map to HTTP 200 + `deduped`.
+  // (b) SQS SendMessage. On completed replay, the Router idempotency config's
+  // responseHook returns `{ outcome: "deduped" }` so we can emit the required
+  // `deduped` classification without relying on Powertools throwing.
   const idempotencyKey = deriveIdempotencyKey(canonical);
   let queueUrl: string;
   try {
@@ -238,6 +257,7 @@ app.post('/webhooks/azure-devops', async (c) => {
       kind: 'transient-error',
       eventType: canonical.eventType,
       correlationId: canonical.correlationId,
+      ...canonicalLogMetadata,
       cause: stringifyError(err),
     });
     c.header('Retry-After', '30');
@@ -245,25 +265,43 @@ app.post('/webhooks/azure-devops', async (c) => {
   }
 
   try {
-    await getWrappedEnqueue()({
+    const enqueueResult = await getWrappedEnqueue()({
       idempotencyKey,
       queueUrl,
       serializedCanonical: JSON.stringify(canonical),
     });
-    emitResult({
-      kind: 'accepted',
-      eventType: canonical.eventType,
-      correlationId: canonical.correlationId,
-    });
-    return c.json({ accepted: true, correlationId: canonical.correlationId }, 200);
-  } catch (err) {
-    if (err instanceof IdempotencyItemAlreadyExistsError) {
+    if (enqueueResult.outcome === 'deduped') {
       emitResult({
         kind: 'deduped',
         eventType: canonical.eventType,
         correlationId: canonical.correlationId,
+        ...canonicalLogMetadata,
       });
       return c.json({ deduped: true, correlationId: canonical.correlationId }, 200);
+    }
+    emitResult({
+      kind: 'accepted',
+      eventType: canonical.eventType,
+      correlationId: canonical.correlationId,
+      ...canonicalLogMetadata,
+    });
+    return c.json({ accepted: true, correlationId: canonical.correlationId }, 200);
+  } catch (err) {
+    if (err instanceof IdempotencyAlreadyInProgressError) {
+      logger.warn('router:idempotency-in-progress', {
+        traceId,
+        correlationId: canonical.correlationId,
+        cause: stringifyError(err),
+      });
+      emitResult({
+        kind: 'transient-error',
+        eventType: canonical.eventType,
+        correlationId: canonical.correlationId,
+        ...canonicalLogMetadata,
+        cause: stringifyError(err),
+      });
+      c.header('Retry-After', '30');
+      return c.json({ error: 'transient', retryAfter: 30 }, 503);
     }
     if (err instanceof EnqueueTransientError) {
       logger.error('error:enqueue-failed-transient', {
@@ -275,6 +313,7 @@ app.post('/webhooks/azure-devops', async (c) => {
         kind: 'transient-error',
         eventType: canonical.eventType,
         correlationId: canonical.correlationId,
+        ...canonicalLogMetadata,
         cause: stringifyError(err.cause),
       });
       c.header('Retry-After', String(err.retryAfterSeconds));
@@ -290,6 +329,7 @@ app.post('/webhooks/azure-devops', async (c) => {
       kind: 'terminal-error',
       eventType: canonical.eventType,
       correlationId: canonical.correlationId,
+      ...canonicalLogMetadata,
       cause: stringifyError(err),
     });
     return c.json({ error: 'internal' }, 500);
@@ -300,6 +340,99 @@ app.post('/webhooks/azure-devops', async (c) => {
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function buildCanonicalLogMetadata(canonical: CanonicalEvent): RouterLogMetadata {
+  return {
+    traceId: canonical.traceId,
+    receivedAt: canonical.receivedAt,
+    resourceIds: extractCanonicalResourceIds(canonical.resource),
+  };
+}
+
+function extractCanonicalResourceIds(resource: CanonicalEventResource): RouterResourceIds {
+  switch (resource.kind) {
+    case 'pull_request':
+      return {
+        repositoryId: resource.repositoryId,
+        pullRequestId: resource.pullRequestId,
+        sourceCommit: resource.sourceCommit,
+      };
+    case 'work_item':
+      return {
+        workItemId: resource.workItemId,
+        revision: resource.revision,
+      };
+    case 'build':
+      return {
+        buildId: resource.buildId,
+        definitionName: resource.definitionName,
+      };
+  }
+}
+
+function buildRawLogMetadata(
+  rawPayload: unknown,
+  receivedAt: string,
+  traceId: string,
+): RouterLogMetadata {
+  const metadata: RouterLogMetadata = { traceId, receivedAt };
+  const correlationId = deriveRawCorrelationId(rawPayload);
+  const resourceIds = extractRawResourceIds(rawPayload);
+  return {
+    ...metadata,
+    ...(correlationId !== undefined ? { correlationId } : {}),
+    ...(resourceIds !== undefined ? { resourceIds } : {}),
+  };
+}
+
+function deriveRawCorrelationId(rawPayload: unknown): string | undefined {
+  if (!isPlainObject(rawPayload)) return undefined;
+  const subscriptionId =
+    typeof rawPayload.subscriptionId === 'string' && rawPayload.subscriptionId.length > 0
+      ? rawPayload.subscriptionId
+      : undefined;
+  const notificationId =
+    typeof rawPayload.notificationId === 'string' && rawPayload.notificationId.length > 0
+      ? rawPayload.notificationId
+      : typeof rawPayload.notificationId === 'number' && Number.isFinite(rawPayload.notificationId)
+        ? String(rawPayload.notificationId)
+        : undefined;
+  return deriveCorrelationId({ subscriptionId, notificationId });
+}
+
+function extractRawResourceIds(rawPayload: unknown): RouterResourceIds | undefined {
+  if (!isPlainObject(rawPayload) || !isPlainObject(rawPayload.resource)) return undefined;
+  const resource = rawPayload.resource;
+  const ids: Record<string, string | number> = {};
+
+  if (isPlainObject(resource.repository) && isStringOrNumber(resource.repository.id)) {
+    ids.repositoryId = resource.repository.id;
+  }
+  if (isStringOrNumber(resource.pullRequestId)) {
+    ids.pullRequestId = resource.pullRequestId;
+  }
+  if (
+    isPlainObject(resource.lastMergeSourceCommit) &&
+    isStringOrNumber(resource.lastMergeSourceCommit.commitId)
+  ) {
+    ids.sourceCommit = resource.lastMergeSourceCommit.commitId;
+  }
+  if (isStringOrNumber(resource.id)) {
+    ids.resourceId = resource.id;
+  }
+  if (isStringOrNumber(resource.rev)) {
+    ids.revision = resource.rev;
+  }
+  if (isPlainObject(resource.definition) && isStringOrNumber(resource.definition.name)) {
+    ids.definitionName = resource.definition.name;
+  }
+
+  return Object.keys(ids).length > 0 ? ids : undefined;
+}
+
+function isStringOrNumber(value: unknown): value is string | number {
+  return typeof value === 'string' || typeof value === 'number';
 }
 
 /**

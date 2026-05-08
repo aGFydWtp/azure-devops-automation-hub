@@ -27,11 +27,9 @@
 //    user:password pair (or throws ParameterNotFoundException) and
 //    `getString` returns a fake queue URL. This decouples the test from
 //    Powertools Parameters / AWS SDK SSM.
-// 2. We mock `./idempotency.js` so the handler's idempotent wrapper is
-//    just an identity / dedup-throw shim. This avoids needing a real
-//    DynamoDB persistence layer for Powertools Idempotency in unit tests
-//    while still exercising the handler's branching logic for
-//    `IdempotencyItemAlreadyExistsError`.
+// 2. We mock Powertools `makeIdempotent` with an in-memory completed-replay
+//    model. First-seen `idempotencyKey` calls the inner function; repeated keys
+//    return the configured `responseHook` result (`{ outcome: "deduped" }`).
 // 3. We use `aws-sdk-client-mock` for SQS so the happy path / 503 path
 //    drive `enqueue.ts` end-to-end (the real module under test).
 // 4. We spy on `emitResult` to verify the "exactly one classification per
@@ -74,21 +72,44 @@ vi.mock('./ssm.js', () => {
   };
 });
 
-// Replace Powertools `makeIdempotent` with a transparent wrapper so the
-// handler's dedup stage drives the inner enqueue function directly without
-// requiring a live DynamoDB persistence layer. We still expose the real
-// `IdempotencyItemAlreadyExistsError` so the handler's branch matching is
-// exercised.
+// Replace Powertools `makeIdempotent` with an in-memory completed-replay model
+// so tests verify the production contract: completed replay returns a stored
+// response via `responseHook`, not an `IdempotencyItemAlreadyExistsError`.
 vi.mock('@aws-lambda-powertools/idempotency', async () => {
   const actual = await vi.importActual<typeof import('@aws-lambda-powertools/idempotency')>(
     '@aws-lambda-powertools/idempotency',
   );
+  const completedKeys = new Set<string>();
   return {
     ...actual,
+    __resetIdempotencyMock: () => {
+      completedKeys.clear();
+    },
     makeIdempotent: <Func extends (...args: unknown[]) => unknown>(
       fn: Func,
-      _options: unknown,
-    ): Func => fn,
+      options: {
+        config?: {
+          eventKeyJmesPath?: string;
+          responseHook?: (response: unknown, record: unknown) => unknown;
+        };
+      },
+    ): Func =>
+      (async (input: Record<string, unknown>) => {
+        const keyField = options.config?.eventKeyJmesPath ?? 'idempotencyKey';
+        const key = input[keyField];
+        if (typeof key !== 'string' || key.length === 0) {
+          throw new Error('missing idempotency key in test mock');
+        }
+        if (completedKeys.has(key)) {
+          return (
+            options.config?.responseHook?.({ outcome: 'enqueued' }, {}) ?? {
+              outcome: 'deduped',
+            }
+          );
+        }
+        completedKeys.add(key);
+        return fn(input);
+      }) as Func,
   };
 });
 
@@ -105,6 +126,7 @@ vi.mock('./result-log.js', async () => {
 const { app, _resetForTesting } = await import('./handler.js');
 const { _resetClientForTesting } = await import('./enqueue.js');
 const { emitResult } = await import('./result-log.js');
+const idempotencyModule = await import('@aws-lambda-powertools/idempotency');
 const ssmModule = await import('./ssm.js');
 // Internal mock state handle (declared in the vi.mock factory above).
 const ssmState = (
@@ -119,6 +141,10 @@ const ssmState = (
 ).__state;
 
 const sqsMock = mockClient(SQSClient);
+const resetIdempotencyMock = (
+  idempotencyModule as unknown as { __resetIdempotencyMock: () => void }
+).__resetIdempotencyMock;
+let logWrites: string[] = [];
 
 // ── Helpers ─────────────────────────────────────────────────────────────
 
@@ -149,6 +175,33 @@ function buildPullRequestPayload(): unknown {
 /** Encode a Basic-auth header for `<user>:<password>`. */
 function basicAuth(user: string, password: string): string {
   return `Basic ${Buffer.from(`${user}:${password}`, 'utf8').toString('base64')}`;
+}
+
+function expectPullRequestLogMetadata(result: Record<string, unknown>): void {
+  expect(result.traceId).toEqual(expect.any(String));
+  expect(result.receivedAt).toEqual(expect.any(String));
+  expect(Date.parse(result.receivedAt as string)).not.toBeNaN();
+  expect(result.resourceIds).toMatchObject({
+    repositoryId: 'repo-uuid-1',
+    pullRequestId: 7,
+    sourceCommit: 'commit-deadbeef',
+  });
+}
+
+function findJsonLogLineByField(key: string, value: string): Record<string, unknown> {
+  for (const raw of logWrites) {
+    for (const line of raw.split(/\n/)) {
+      const trimmed = line.trim();
+      if (trimmed === '') continue;
+      try {
+        const parsed = JSON.parse(trimmed) as Record<string, unknown>;
+        if (parsed[key] === value) return parsed;
+      } catch {
+        // ignore non-JSON lines
+      }
+    }
+  }
+  throw new Error(`log field ${key}=${value} not found. captured=${JSON.stringify(logWrites)}`);
 }
 
 /** The well-known correct user/password matching the mocked SSM SecureString. */
@@ -184,9 +237,11 @@ async function postWebhook(opts: {
 
 beforeEach(() => {
   // Reset all mocks + AWS clients + module-internal state.
+  logWrites = [];
   sqsMock.reset();
   _resetClientForTesting();
   _resetForTesting();
+  resetIdempotencyMock();
   vi.mocked(emitResult).mockClear();
 
   // Restore SSM defaults.
@@ -196,11 +251,17 @@ beforeEach(() => {
   ssmState.stringError = null;
 
   // Suppress logger noise for the test process.
-  vi.spyOn(console, 'log').mockImplementation(() => {});
-  vi.spyOn(console, 'info').mockImplementation(() => {});
-  vi.spyOn(console, 'warn').mockImplementation(() => {});
-  vi.spyOn(console, 'error').mockImplementation(() => {});
-  vi.spyOn(process.stdout, 'write').mockImplementation((() => true) as never);
+  const capture = (...args: unknown[]) => {
+    logWrites.push(args.map((a) => (typeof a === 'string' ? a : JSON.stringify(a))).join(' '));
+  };
+  vi.spyOn(console, 'log').mockImplementation(capture);
+  vi.spyOn(console, 'info').mockImplementation(capture);
+  vi.spyOn(console, 'warn').mockImplementation(capture);
+  vi.spyOn(console, 'error').mockImplementation(capture);
+  vi.spyOn(process.stdout, 'write').mockImplementation(((chunk: unknown): boolean => {
+    logWrites.push(typeof chunk === 'string' ? chunk : String(chunk));
+    return true;
+  }) as never);
 });
 
 afterEach(() => {
@@ -226,25 +287,29 @@ describe('POST /webhooks/azure-devops — accepted (Req 1.8, 5.1, 8.1)', () => {
     // Exactly one classification + the kind matches.
     const calls = vi.mocked(emitResult).mock.calls;
     expect(calls).toHaveLength(1);
-    expect(calls[0]?.[0]).toMatchObject({ kind: 'accepted', correlationId: 'sub-abc:notif-1' });
+    expect(calls[0]?.[0]).toMatchObject({
+      kind: 'accepted',
+      correlationId: 'sub-abc:notif-1',
+    });
+    expectPullRequestLogMetadata(calls[0]?.[0] as Record<string, unknown>);
+
+    const sendInput = sqsMock.commandCalls(SendMessageCommand)[0]?.args[0].input;
+    const messageBody = sendInput?.MessageBody;
+    expect(typeof messageBody).toBe('string');
+    const canonical = JSON.parse(messageBody as string) as Record<string, unknown>;
+    expect(canonical.traceId).toBe((calls[0]?.[0] as Record<string, unknown>).traceId);
   });
 });
 
 describe('POST /webhooks/azure-devops — deduped (Req 4.2, 4.4, 8.1)', () => {
-  it('returns 200 + {deduped, correlationId} and emits exactly one deduped result', async () => {
-    // Force the idempotency-wrapped enqueue to short-circuit the second call
-    // by throwing `IdempotencyItemAlreadyExistsError`. The handler is
-    // expected to translate that into the deduped HTTP 200 outcome.
+  it('returns 200 + {deduped, correlationId}, emits deduped, and does not enqueue twice', async () => {
     sqsMock.on(SendMessageCommand).resolves({ MessageId: 'm-1' });
 
-    // First call seeds the dedup record (real makeIdempotent would PutItem
-    // attribute_not_exists). The handler wraps the inner function via
-    // makeIdempotent + a real DynamoDBPersistenceLayer; we cannot run that
-    // without a DDB endpoint. So instead, force the inner function (which
-    // we expose for testing via _resetForTesting + setIdempotencyOverride)
-    // to throw the dedup signal directly.
-    const { _setDedupForceMode } = await import('./handler.js');
-    _setDedupForceMode('deduped');
+    const first = await postWebhook({
+      authHeader: basicAuth(VALID_USER, VALID_PASS),
+      body: buildPullRequestPayload(),
+    });
+    expect(first.status).toBe(200);
 
     const res = await postWebhook({
       authHeader: basicAuth(VALID_USER, VALID_PASS),
@@ -257,8 +322,11 @@ describe('POST /webhooks/azure-devops — deduped (Req 4.2, 4.4, 8.1)', () => {
     expect(json.correlationId).toBe('sub-abc:notif-1');
 
     const calls = vi.mocked(emitResult).mock.calls;
-    expect(calls).toHaveLength(1);
-    expect(calls[0]?.[0]).toMatchObject({ kind: 'deduped', correlationId: 'sub-abc:notif-1' });
+    expect(calls).toHaveLength(2);
+    expect(calls[0]?.[0]).toMatchObject({ kind: 'accepted', correlationId: 'sub-abc:notif-1' });
+    expect(calls[1]?.[0]).toMatchObject({ kind: 'deduped', correlationId: 'sub-abc:notif-1' });
+    expectPullRequestLogMetadata(calls[1]?.[0] as Record<string, unknown>);
+    expect(sqsMock.commandCalls(SendMessageCommand)).toHaveLength(1);
   });
 });
 
@@ -282,7 +350,12 @@ describe('POST /webhooks/azure-devops — rejected:not-routed (Req 2.3, 8.1)', (
 
     const calls = vi.mocked(emitResult).mock.calls;
     expect(calls).toHaveLength(1);
-    expect(calls[0]?.[0]).toMatchObject({ kind: 'rejected:not-routed' });
+    expect(calls[0]?.[0]).toMatchObject({
+      kind: 'rejected:not-routed',
+      eventType: 'workitem.deleted',
+      correlationId: 'sub-abc:notif-1',
+    });
+    expectPullRequestLogMetadata(calls[0]?.[0] as Record<string, unknown>);
     // No SendMessage on the not-routed path.
     expect(sqsMock.commandCalls(SendMessageCommand)).toHaveLength(0);
   });
@@ -301,7 +374,11 @@ describe('POST /webhooks/azure-devops — rejected:auth (Req 1.3, 8.1)', () => {
 
     const calls = vi.mocked(emitResult).mock.calls;
     expect(calls).toHaveLength(1);
-    expect(calls[0]?.[0]).toMatchObject({ kind: 'rejected:auth' });
+    expect(calls[0]?.[0]).toMatchObject({
+      kind: 'rejected:auth',
+      traceId: expect.any(String),
+      receivedAt: expect.any(String),
+    });
     expect(sqsMock.commandCalls(SendMessageCommand)).toHaveLength(0);
   });
 
@@ -314,7 +391,11 @@ describe('POST /webhooks/azure-devops — rejected:auth (Req 1.3, 8.1)', () => {
     expect(res.status).toBe(401);
     const calls = vi.mocked(emitResult).mock.calls;
     expect(calls).toHaveLength(1);
-    expect(calls[0]?.[0]).toMatchObject({ kind: 'rejected:auth' });
+    expect(calls[0]?.[0]).toMatchObject({
+      kind: 'rejected:auth',
+      traceId: expect.any(String),
+      receivedAt: expect.any(String),
+    });
   });
 });
 
@@ -331,7 +412,11 @@ describe('POST /webhooks/azure-devops — rejected:bad-request (Req 1.4, 8.1)', 
 
     const calls = vi.mocked(emitResult).mock.calls;
     expect(calls).toHaveLength(1);
-    expect(calls[0]?.[0]).toMatchObject({ kind: 'rejected:bad-request' });
+    expect(calls[0]?.[0]).toMatchObject({
+      kind: 'rejected:bad-request',
+      traceId: expect.any(String),
+      receivedAt: expect.any(String),
+    });
   });
 
   it('returns 400 on missing subscriptionId and emits rejected:bad-request', async () => {
@@ -346,7 +431,17 @@ describe('POST /webhooks/azure-devops — rejected:bad-request (Req 1.4, 8.1)', 
     expect(res.status).toBe(400);
     const calls = vi.mocked(emitResult).mock.calls;
     expect(calls).toHaveLength(1);
-    expect(calls[0]?.[0]).toMatchObject({ kind: 'rejected:bad-request' });
+    expect(calls[0]?.[0]).toMatchObject({
+      kind: 'rejected:bad-request',
+      eventType: 'git.pullrequest.created',
+      traceId: expect.any(String),
+      receivedAt: expect.any(String),
+      resourceIds: {
+        repositoryId: 'repo-uuid-1',
+        pullRequestId: 7,
+        sourceCommit: 'commit-deadbeef',
+      },
+    });
   });
 });
 
@@ -364,7 +459,11 @@ describe('POST /webhooks/azure-devops — transient infra error (Req 5.4, 8.1, d
 
     const calls = vi.mocked(emitResult).mock.calls;
     expect(calls).toHaveLength(1);
-    expect(calls[0]?.[0]).toMatchObject({ kind: 'transient-error' });
+    expect(calls[0]?.[0]).toMatchObject({
+      kind: 'transient-error',
+      correlationId: 'sub-abc:notif-1',
+    });
+    expectPullRequestLogMetadata(calls[0]?.[0] as Record<string, unknown>);
   });
 });
 
@@ -385,7 +484,37 @@ describe('POST /webhooks/azure-devops — bootstrap not completed (Req 10.4, des
 
     const calls = vi.mocked(emitResult).mock.calls;
     expect(calls).toHaveLength(1);
-    expect(calls[0]?.[0]).toMatchObject({ kind: 'terminal-error' });
+    expect(calls[0]?.[0]).toMatchObject({
+      kind: 'terminal-error',
+      traceId: expect.any(String),
+      receivedAt: expect.any(String),
+    });
+  });
+
+  it('does not leak a previous request correlationId into pre-payload bootstrap logs', async () => {
+    sqsMock.on(SendMessageCommand).resolves({ MessageId: 'm-1' });
+
+    const first = await postWebhook({
+      authHeader: basicAuth(VALID_USER, VALID_PASS),
+      body: buildPullRequestPayload(),
+    });
+    expect(first.status).toBe(200);
+
+    logWrites = [];
+    vi.mocked(emitResult).mockClear();
+    const err = new Error('Parameter does not exist') as Error & { name: string };
+    err.name = 'ParameterNotFoundException';
+    ssmState.secureStringError = err;
+
+    const second = await postWebhook({
+      authHeader: basicAuth(VALID_USER, VALID_PASS),
+      body: buildPullRequestPayload(),
+    });
+    expect(second.status).toBe(500);
+
+    const errorLine = findJsonLogLineByField('cause', 'secret-bootstrap-missing');
+    expect(errorLine.traceId).toEqual(expect.any(String));
+    expect(errorLine).not.toHaveProperty('correlationId');
   });
 });
 
@@ -406,6 +535,10 @@ describe('POST /webhooks/azure-devops — unhandled exception (design 1225)', ()
 
     const calls = vi.mocked(emitResult).mock.calls;
     expect(calls).toHaveLength(1);
-    expect(calls[0]?.[0]).toMatchObject({ kind: 'terminal-error' });
+    expect(calls[0]?.[0]).toMatchObject({
+      kind: 'terminal-error',
+      traceId: expect.any(String),
+      receivedAt: expect.any(String),
+    });
   });
 });
