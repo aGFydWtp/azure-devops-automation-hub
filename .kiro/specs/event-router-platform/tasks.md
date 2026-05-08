@@ -127,7 +127,7 @@
   - _Requirements: 3.1, 3.2, 3.3, 3.4, 4.2, 4.4, 6.1, 6.2, 9.4_
   - _Boundary: lambda/dispatcher/start-build_
 
-- [ ] 3.5 (P) Throttle allowlist + 再 enqueue + RequeuedForThrottleSignal sentinel を実装する
+- [x] 3.5 (P) Throttle allowlist + 再 enqueue + RequeuedForThrottleSignal sentinel を実装する
   - `lambda/dispatcher/src/throttle.ts` に `RequeuedForThrottleSignal extends Error`(`originalMessageId` / `newMessageId` / `throttleAttempt` を保持)を export する
   - `isThrottleAllowlisted(err)` で `ThrottlingException` / `LimitExceededException` / `ServiceUnavailableException` / `AccountLimitExceededException` を判定する
   - `sendMessageWithDelay(event, attempt)` で `SQSClient.send(SendMessageCommand)` を呼び、`DelaySeconds = min(60 * 2^N, 900)`、message attribute `throttleAttempt = N+1` を付与する
