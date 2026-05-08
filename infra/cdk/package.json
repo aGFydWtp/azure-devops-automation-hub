@@ -6,9 +6,15 @@
   "main": "./dist/bin/app.js",
   "scripts": {
     "build": "tsc -b",
-    "clean": "tsc -b --clean"
+    "clean": "tsc -b --clean",
+    "synth": "cdk synth"
   },
   "dependencies": {
-    "@event-router/shared": "workspace:*"
+    "@event-router/shared": "workspace:*",
+    "aws-cdk-lib": "^2.253.1",
+    "constructs": "^10.5.0"
+  },
+  "devDependencies": {
+    "aws-cdk": "^2.1121.0"
   }
 }

@@ -182,7 +182,7 @@
 ## Phase 5. CDK Infrastructure
 
 - [ ] 5. AWS リソース一式を CDK v2 で構築する
-- [ ] 5.1 CDK app entrypoint と共通ユーティリティを置く
+- [x] 5.1 CDK app entrypoint と共通ユーティリティを置く
   - `infra/cdk/cdk.json` に `dispatcher.batchSize` の context、`infra/cdk/bin/app.ts` に env(account / region)解決ロジックを置く
   - `infra/cdk/lib/shared/runtime.ts` に Lambda 共通設定(Node.js 24、メモリ、タイムアウト基本値)、`infra/cdk/lib/shared/ssm-paths.ts` に `/event-router/{env}/...` のパス命名関数を実装する
   - **Observable**: 空 stack を返す状態で `cdk synth --context env=dev` が CloudFormation テンプレートを出力し、`AWS_PROFILE=invalid` でも synth が成功する(AWS API 非依存の pure 動作確認)

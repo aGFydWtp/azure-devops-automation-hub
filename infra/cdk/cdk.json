@@ -1,0 +1,14 @@
+{
+  "app": "node dist/bin/app.js",
+  "watch": {
+    "include": ["src/**/*.ts"],
+    "exclude": ["node_modules", "dist", "cdk.out", ".cdk.staging"]
+  },
+  "context": {
+    "dispatcher.batchSize": 5,
+    "@aws-cdk/core:checkSecretUsage": true,
+    "@aws-cdk/core:target-partitions": ["aws"],
+    "@aws-cdk/aws-iam:minimizePolicies": true
+  },
+  "output": "cdk.out"
+}
