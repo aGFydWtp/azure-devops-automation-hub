@@ -255,7 +255,7 @@
   - _Boundary: lambda/router/tests_
   - _Depends: 2.8_
 
-- [ ] 7.2 (P) Dispatcher 統合テスト(三層抑止 + reconciliation gate + sentinel)を実装する
+- [x] 7.2 (P) Dispatcher 統合テスト(三層抑止 + reconciliation gate + sentinel)を実装する
   - 同 `correlationId` を 2 回流す → 1 回目 StartBuild、2 回目 `dispatcher:skipped`、`StartBuildCommandInput` に `idempotencyToken === correlationId` がセット
   - `IdempotencyAlreadyInProgressError` 強制発生 → batchItemFailures + DDB の `UpdateItem`/`PutItem` が呼ばれない(timing invariant 経路)
   - Attempt Log に `status=started, buildId=BLD-X` 事前投入 → `getStartedRecord` が `ConsistentRead=true` で読み、StartBuild 呼ばず Completed を `buildId=BLD-X` で補修
