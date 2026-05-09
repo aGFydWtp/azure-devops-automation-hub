@@ -210,7 +210,7 @@
   - _Requirements: 7.1, 7.2, 7.4, 10.1, 10.7, 10.8_
   - _Boundary: infra/cdk/archive-stack_
 
-- [ ] 5.5 Webhook Stack(API GW + Router Lambda + KMS CMK + IAM)を実装する
+- [x] 5.5 Webhook Stack(API GW + Router Lambda + KMS CMK + IAM)を実装する
   - `infra/cdk/lib/webhook-stack.ts` に API Gateway HTTP API(`POST /webhooks/azure-devops`)+ Router Lambda(esbuild バンドル、Node.js 24)+ KMS CMK(`alias/event-router-{env}`、Key Policy で Router 実行ロールのみ Decrypt 許可)を作成する
   - Router 実行ロールに最小権限を付与する(`ssm:GetParameter` の対象パス限定 + `kms:Decrypt`(対象 Key 限定)+ DynamoDB Idempotency Table の `PutItem`/`GetItem`/`UpdateItem`/**`DeleteItem`** + SQS Main Queue の `SendMessage`)
   - SecureString は CDK で作成しない(`fromSecureStringParameterAttributes` で path 参照のみ)

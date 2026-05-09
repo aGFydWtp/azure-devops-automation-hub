@@ -17,6 +17,7 @@
   },
   "devDependencies": {
     "aws-cdk": "^2.1121.0",
-    "aws-sdk-client-mock": "^4.1.0"
+    "aws-sdk-client-mock": "^4.1.0",
+    "esbuild": "^0.24.0"
   }
 }
