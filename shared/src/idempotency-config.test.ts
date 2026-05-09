@@ -33,6 +33,29 @@ function runGuard(): { code: number; stdout: string; stderr: string } {
   }
 }
 
+/**
+ * Runs the guard repeatedly until the predicate holds OR the retry budget
+ * exhausts. Used to absorb races with **other** test files that briefly
+ * create their own violation fixtures in parallel (vitest's default file
+ * parallelism). The guard is process-wide and observes the entire repo, so
+ * any concurrent fixture briefly fails this test's clean-state baseline.
+ */
+function runGuardUntil(
+  predicate: (r: { code: number; stdout: string; stderr: string }) => boolean,
+  maxAttempts = 25,
+): { code: number; stdout: string; stderr: string } {
+  let last = { code: -1, stdout: '', stderr: '' };
+  for (let i = 0; i < maxAttempts; i++) {
+    last = runGuard();
+    if (predicate(last)) return last;
+    const start = Date.now();
+    while (Date.now() - start < 40) {
+      // busy-wait ~40ms between retries
+    }
+  }
+  return last;
+}
+
 describe('createIdempotencyConfig (Requirements 4.1, 4.2, 4.3, 4.4, 9.4 — design "Storage / State" key prefix policy)', () => {
   it('derives keyPrefix "router|" for role="router"', () => {
     const cfg = createIdempotencyConfig('router');
@@ -111,7 +134,10 @@ describe('scripts/check-idempotency-prefix.sh — CI guard (Requirement 4 mitiga
   it('exits 0 when no factory-external prefix literals exist in the repo', () => {
     // Pre-condition: ensure no violation file is lying around.
     rmSync(VIOLATION_FILE, { force: true });
-    const result = runGuard();
+    // Race-tolerant: another test file (scripts/src/check-idempotency-prefix.test.ts)
+    // may transiently create its own violation fixture under lambda/dispatcher/src/
+    // during parallel execution. Retry until the repo settles to a clean state.
+    const result = runGuardUntil((r) => r.code === 0);
     expect(result.code).toBe(0);
   });
 
@@ -154,7 +180,8 @@ describe('scripts/check-idempotency-prefix.sh — CI guard (Requirement 4 mitiga
     expect(failing.code).not.toBe(0);
 
     rmSync(VIOLATION_FILE, { force: true });
-    const passing = runGuard();
+    // Race-tolerant: see note in the clean-state baseline test above.
+    const passing = runGuardUntil((r) => r.code === 0);
     expect(passing.code).toBe(0);
   });
 });

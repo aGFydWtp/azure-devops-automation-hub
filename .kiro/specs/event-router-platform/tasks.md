@@ -281,7 +281,7 @@
   - _Boundary: lambda/dlq-notifier/tests_
   - _Depends: 4.4_
 
-- [ ] 7.4 (P) DDB prefix 衝突 + factory ガード統合テストを実装する
+- [x] 7.4 (P) DDB prefix 衝突 + factory ガード統合テストを実装する
   - 単一 DDB Idempotency Table に `router|...` / `dispatcher|...` / `notifier|...` の 3 種を投入し、互いの `GetItem` に干渉しないことを `aws-sdk-client-mock` で確認
   - `scripts/check-idempotency-prefix.sh` を CI 実行(prefix 直書き dummy ファイル / 削除後)で 0 / 非 0 を gating
   - **Observable**: 衝突なしテストが pass、CI スクリプト gating の 2 状態が確認される
