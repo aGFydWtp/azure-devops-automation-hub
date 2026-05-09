@@ -204,6 +204,46 @@ importers:
         specifier: ^4.1.0
         version: 4.1.0
 
+  tests/perf:
+    dependencies:
+      '@aws-lambda-powertools/idempotency':
+        specifier: ^2.31.0
+        version: 2.33.0(@aws-sdk/client-dynamodb@3.1045.0)(@aws-sdk/lib-dynamodb@3.1045.0(@aws-sdk/client-dynamodb@3.1045.0))
+      '@aws-lambda-powertools/parameters':
+        specifier: ^2.31.0
+        version: 2.33.0(@aws-sdk/client-dynamodb@3.1045.0)(@aws-sdk/client-ssm@3.1045.0)(@aws-sdk/util-dynamodb@3.996.2(@aws-sdk/client-dynamodb@3.1045.0))
+      '@aws-sdk/client-codebuild':
+        specifier: ^3.700.0
+        version: 3.1045.0
+      '@aws-sdk/client-dynamodb':
+        specifier: ^3.700.0
+        version: 3.1045.0
+      '@aws-sdk/client-sqs':
+        specifier: ^3.700.0
+        version: 3.1045.0
+      '@aws-sdk/client-ssm':
+        specifier: ^3.700.0
+        version: 3.1045.0
+      '@aws-sdk/lib-dynamodb':
+        specifier: ^3.700.0
+        version: 3.1045.0(@aws-sdk/client-dynamodb@3.1045.0)
+      '@event-router/shared':
+        specifier: workspace:*
+        version: link:../../shared
+    devDependencies:
+      '@types/aws-lambda':
+        specifier: ^8.10.140
+        version: 8.10.161
+      aws-sdk-client-mock:
+        specifier: ^4.1.0
+        version: 4.1.0
+      tsx:
+        specifier: ^4.7.0
+        version: 4.21.0
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.4(@types/node@24.12.3)(tsx@4.21.0)
+
 packages:
 
   '@aws-cdk/asset-awscli-v1@2.2.273':

@@ -6,6 +6,7 @@
     { "path": "./lambda/dispatcher" },
     { "path": "./lambda/dlq-notifier" },
     { "path": "./infra/cdk" },
-    { "path": "./scripts" }
+    { "path": "./scripts" },
+    { "path": "./tests/perf" }
   ]
 }

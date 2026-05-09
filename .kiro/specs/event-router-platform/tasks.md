@@ -297,7 +297,7 @@
   - _Boundary: infra/cdk/tests_
   - _Depends: 5.2, 5.3, 5.6_
 
-- [ ] 7.6 (P) Performance / Load テストを実装する
+- [x] 7.6 (P) Performance / Load テストを実装する
   - p95 < 3 秒を 100 req/min × 5 分連投で測定する負荷スクリプト(`tests/perf/router-p95.ts` 等)
   - 同 dedup キー 100 並列で CodeBuild 起動が 1 回のみ
   - 4 時間 throttle 固定(CodeBuild Quota 模擬)で receiveCount=1 維持 + DLQ 落ち 0

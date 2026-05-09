@@ -5,3 +5,4 @@ packages:
   - lambda/dlq-notifier
   - infra/cdk
   - scripts
+  - tests/perf
