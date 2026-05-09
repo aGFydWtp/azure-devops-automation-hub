@@ -116,7 +116,7 @@ export class ArchiveStack extends Stack {
     // ─────────────────────────────────────────────────────────────────────
     this.archiveKey = new Key(this, 'ArchiveKey', {
       alias: `alias/event-router-${env}-dlq-archive`,
-      description: `KMS CMK for DLQ archive bucket (${env}) — design.md L184`,
+      description: `KMS CMK for DLQ archive bucket (${env}) - design.md L184`,
       enableKeyRotation: true,
       removalPolicy: RemovalPolicy.RETAIN,
     });

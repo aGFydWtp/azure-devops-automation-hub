@@ -128,7 +128,7 @@ export class WebhookStack extends Stack {
     // ─────────────────────────────────────────────────────────────────────
     this.routerKmsKey = new Key(this, 'RouterKmsKey', {
       alias: `alias/event-router-${env}`,
-      description: `KMS CMK for Router SecureString decryption (${env}) — design.md L281`,
+      description: `KMS CMK for Router SecureString decryption (${env}) - design.md L281`,
       enableKeyRotation: true,
       removalPolicy: RemovalPolicy.RETAIN,
     });
@@ -143,7 +143,7 @@ export class WebhookStack extends Stack {
     // ─────────────────────────────────────────────────────────────────────
     this.routerRole = new Role(this, 'RouterRole', {
       assumedBy: new ServicePrincipal('lambda.amazonaws.com'),
-      description: `Router Lambda execution role (${env}) — design.md L674-679`,
+      description: `Router Lambda execution role (${env}) - design.md L674-679`,
       managedPolicies: [
         ManagedPolicy.fromAwsManagedPolicyName('service-role/AWSLambdaBasicExecutionRole'),
       ],

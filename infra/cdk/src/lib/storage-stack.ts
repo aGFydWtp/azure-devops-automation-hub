@@ -194,7 +194,7 @@ export class StorageStack extends Stack {
       parameterName: SsmPaths.dispatcherMaxThrottleAttempts(env),
       stringValue: '20',
       description:
-        'Dispatcher throttle re-enqueue ceiling. Above this count, message is treated as terminal and accumulates toward maxReceiveCount=10 → DLQ.',
+        'Dispatcher throttle re-enqueue ceiling. Above this count, message is treated as terminal and accumulates toward maxReceiveCount=10 -> DLQ.',
     });
 
     this.notifierReceiveMaxMessagesParam = new StringParameter(
@@ -215,7 +215,7 @@ export class StorageStack extends Stack {
         parameterName: SsmPaths.notifierReceiveVisibilityTimeoutSeconds(env),
         stringValue: '120',
         description:
-          'Notifier per-message VisibilityTimeout (seconds). Initial 120s covers archive-first 4-step S3→SNS→Completed→DeleteMessage budget.',
+          'Notifier per-message VisibilityTimeout (seconds). Initial 120s covers archive-first 4-step S3->SNS->Completed->DeleteMessage budget.',
       },
     );
 

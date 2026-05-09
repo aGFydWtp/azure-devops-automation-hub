@@ -247,7 +247,7 @@ export class QueueStack extends Stack {
     // ─────────────────────────────────────────────────────────────────────
     this.dispatcherRole = new Role(this, 'DispatcherRole', {
       assumedBy: new ServicePrincipal('lambda.amazonaws.com'),
-      description: `Dispatcher Lambda execution role (${env}) — design.md L740-787`,
+      description: `Dispatcher Lambda execution role (${env}) - design.md L740-787`,
       managedPolicies: [
         ManagedPolicy.fromAwsManagedPolicyName('service-role/AWSLambdaBasicExecutionRole'),
         ManagedPolicy.fromAwsManagedPolicyName('service-role/AWSLambdaSQSQueueExecutionRole'),
@@ -390,7 +390,7 @@ export class QueueStack extends Stack {
     // ─────────────────────────────────────────────────────────────────────
     this.notifierRole = new Role(this, 'NotifierRole', {
       assumedBy: new ServicePrincipal('lambda.amazonaws.com'),
-      description: `DLQ Notifier Lambda execution role (${env}) — design.md L869-925`,
+      description: `DLQ Notifier Lambda execution role (${env}) - design.md L869-925`,
       managedPolicies: [
         ManagedPolicy.fromAwsManagedPolicyName('service-role/AWSLambdaBasicExecutionRole'),
       ],
@@ -538,7 +538,7 @@ export class QueueStack extends Stack {
       schedule: ScheduleExpression.rate(Duration.minutes(1)),
       target: new LambdaInvoke(this.notifierFunction),
       scheduleName: `event-router-${env}-dlq-notifier`,
-      description: `EventBridge Scheduler invoking DLQ Notifier every 1 minute (${env}) — design.md L877`,
+      description: `EventBridge Scheduler invoking DLQ Notifier every 1 minute (${env}) - design.md L877`,
     });
 
     // ─────────────────────────────────────────────────────────────────────
@@ -552,7 +552,7 @@ export class QueueStack extends Stack {
     // ─────────────────────────────────────────────────────────────────────
     const dlqDepthAlarm = new Alarm(this, 'DlqDepthAlarm', {
       alarmName: `event-router-${env}-dlq-depth`,
-      alarmDescription: `DLQ depth >= 5 for 3 consecutive periods (${env}) — Req 7.1, 7.3`,
+      alarmDescription: `DLQ depth >= 5 for 3 consecutive periods (${env}) - Req 7.1, 7.3`,
       metric: dlq.metricApproximateNumberOfMessagesVisible({ period: Duration.minutes(1) }),
       threshold: 5,
       evaluationPeriods: 3,
