@@ -247,7 +247,7 @@
 ## Phase 7. Validation: integration and E2E tests
 
 - [ ] 7. 統合テストと E2E テストで設計契約を観測可能に検証する
-- [ ] 7.1 (P) Router 統合テスト(全 HTTP 経路 + correlationId 決定論)を実装する
+- [x] 7.1 (P) Router 統合テスト(全 HTTP 経路 + correlationId 決定論)を実装する
   - `aws-sdk-client-mock` で SSM/DDB/SQS をモックし、accepted / deduped / not-routed / auth(401)/ bad-request(400)/ 一時障害(503 + `Retry-After: 30`)/ bootstrap 未完(500 + `error:secret-bootstrap-missing`)/ unhandled(500)の経路を網羅する
   - 同 `subscriptionId:notificationId` の re-post で同 `correlationId` が SQS message に乗ること、Router SQS 永続失敗時に IN_PROGRESS が削除されていることを assert
   - **Observable**: ユニット/統合テスト一式で 8 経路の status code とログ分類、IN_PROGRESS 削除の `DeleteItemCommand` が確認される
