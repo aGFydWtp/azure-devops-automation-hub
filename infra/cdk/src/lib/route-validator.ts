@@ -24,20 +24,11 @@
  *    ロジック=「全件 BatchGetProjects → 不存在を集計」=を書く必要があり、
  *    `AwsCustomResource` の単一 SDK 呼び出しでは表現できない)。
  *
- * 2. `cdk synth` を pure に保つため、handler コードは `Code.fromInline` で
- *    最小 stub をインラインし、本物の handler 実装(`route-validator-handler.ts`)
- *    は **deploy 時に Lambda が ZIP 上に bundle されたものを読む**(後続タスク
- *    5.6 で `NodejsFunction` への置換、または `Code.fromAsset` への切替を
- *    予定)。本タスク 5.2 では:
- *    - `Code.fromInline` の stub は synth 時の依存を 0 にし、`cdk synth` の
- *      AWS API 非依存性を確実にする
- *    - 真の検証ロジックは sibling `route-validator-handler.ts` に書かれており、
- *      その単体テスト(`route-validator-handler.test.ts`)で
- *      `BatchGetProjects` mock の不存在 reject を Observable レベルで保証する
- *    - **deploy 時の handler 配線は Phase 5.5 / 5.6**(NodejsFunction による
- *      bundling を伴う wiring)で、`route-validator-handler.ts` を本 Lambda の
- *      Code に差し替える(本コミットでは bundling 設定を持ち込まない:
- *      synth purity を守るための保守的選択)。
+ * 2. `cdk synth` を pure に保つため、handler 実装は `NodejsFunction` で
+ *    `route-validator-handler.ts` を bundle するだけに留め、AWS API は呼ばない。
+ *    deploy 時に CloudFormation Custom Resource Provider が bundle 済み Lambda
+ *    を起動し、その Lambda が `BatchGetProjects` を呼んで実在検証する。
+ *    これにより synth purity と deploy-time validation の両方を満たす。
  *
  * 3. `registryHash` を Custom Resource Properties に含めることで、
  *    `projectNames` 配列の変更時に CFN が onUpdate を再実行する。
@@ -53,9 +44,13 @@
  * 自然に守る唯一の標準 CFN 機構。
  */
 
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { CustomResource, Duration } from 'aws-cdk-lib';
 import { Effect, PolicyStatement } from 'aws-cdk-lib/aws-iam';
-import { Architecture, Code, Function as LambdaFunction } from 'aws-cdk-lib/aws-lambda';
+import { Architecture } from 'aws-cdk-lib/aws-lambda';
+import { NodejsFunction, OutputFormat } from 'aws-cdk-lib/aws-lambda-nodejs';
 import { Provider } from 'aws-cdk-lib/custom-resources';
 import { Construct } from 'constructs';
 import { NODE_RUNTIME } from './shared/runtime.js';
@@ -91,28 +86,28 @@ export class RouteValidator extends Construct {
     // -----------------------------------------------------------------
     // 1. Validator Lambda
     //
-    // 本タスク 5.2 では `Code.fromInline` の最小 stub を渡し、synth purity を
-    // 完全に保つ(NodejsFunction による bundling は task 5.5/5.6 で wire)。
-    // 真の検証ロジックは `route-validator-handler.ts` に書かれており、その
-    // 単体テストで `BatchGetProjects` mock の不存在 reject を保証する。
-    //
-    // task 5.5/5.6 では `Code.fromAsset` か `NodejsFunction` で
-    // `route-validator-handler.ts` を bundle する形に差し替える。
+    // `route-validator-handler.ts` を deploy-time Custom Resource の実 Lambda
+    // として bundle する。`cdk synth` は bundle だけを行い、AWS API は呼ばない。
+    // 実在検証は CloudFormation deploy 時にこの Lambda が `BatchGetProjects`
+    // を呼ぶことで実行される。
     // -----------------------------------------------------------------
-    const handler = new LambdaFunction(this, 'ValidatorFn', {
+    const __dirname = path.dirname(fileURLToPath(import.meta.url));
+    const sourceEntry = path.resolve(__dirname, './route-validator-handler.ts');
+    const compiledEntry = path.resolve(__dirname, './route-validator-handler.js');
+    const validatorEntry = existsSync(sourceEntry) ? sourceEntry : compiledEntry;
+
+    const handler = new NodejsFunction(this, 'ValidatorFn', {
       runtime: NODE_RUNTIME,
       architecture: Architecture.ARM_64,
-      // synth purity 維持のため、本タスクでは inline の placeholder を使用。
-      // task 5.5/5.6 で `route-validator-handler.ts` の bundled output に置換予定。
-      code: Code.fromInline(
-        // CFN は Custom Resource handler に対して最低限 Status と PhysicalResourceId
-        // を含む応答を期待する。本 stub は deploy 時に呼ばれることを想定して
-        // いない(task 5.2 完了時点では `bin/app.ts` から RouteValidator を
-        // インスタンス化しないため; tasks.md 5.5/5.6 で配線)。
-        "exports.handler = async (event) => ({ PhysicalResourceId: 'route-validator-' + (event.ResourceProperties && event.ResourceProperties.env) });",
-      ),
-      handler: 'index.handler',
+      entry: validatorEntry,
+      handler: 'handler',
       timeout: Duration.minutes(2),
+      bundling: {
+        format: OutputFormat.ESM,
+        target: 'node22',
+        externalModules: ['@aws-sdk/*'],
+        forceDockerBundling: false,
+      },
       description:
         'Validates Route Registry entries against CodeBuild via BatchGetProjects ' +
         '(spec text "DescribeProjects"; SDK v3 equivalent). See route-validator-handler.ts.',

@@ -30,7 +30,9 @@ import { RouteValidator } from './route-validator.js';
  * RouteValidator の生成物だけをテンプレートにシリアライズする。
  */
 function makeStack(): Stack {
-  const app = new App();
+  const app = new App({
+    context: { 'aws:cdk:bundling-stacks': [] },
+  });
   return new Stack(app, 'TestStack', { env: { account: '123456789012', region: 'us-east-1' } });
 }
 
@@ -77,6 +79,23 @@ describe('RouteValidator — CloudFormation template shape (design.md L220, L648
     // is one more. There MUST be at least 2 Lambda functions in the stack.
     const fns = tpl.findResources('AWS::Lambda::Function');
     expect(Object.keys(fns).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('bundles route-validator-handler instead of emitting the old inline placeholder stub', () => {
+    const stack = makeStack();
+    new RouteValidator(stack, 'Validator', {
+      env: 'dev',
+      projectNames: ['p1', 'p2'],
+    });
+    const tpl = Template.fromStack(stack);
+
+    const fns = tpl.findResources('AWS::Lambda::Function');
+    const zipFiles = Object.values(fns)
+      .map((fn) => (fn as { Properties?: { Code?: { ZipFile?: unknown } } }).Properties?.Code)
+      .map((code) => code?.ZipFile)
+      .filter((zip): zip is string => typeof zip === 'string');
+
+    expect(zipFiles.join('\n')).not.toContain('route-validator-');
   });
 
   it('emits a CloudFormation Custom Resource backed by the Provider', () => {

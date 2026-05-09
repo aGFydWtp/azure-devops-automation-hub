@@ -58,7 +58,7 @@ import { Key } from 'aws-cdk-lib/aws-kms';
 import { Bucket } from 'aws-cdk-lib/aws-s3';
 import { describe, expect, it } from 'vitest';
 import { QueueStack } from './queue-stack.js';
-import type { EnvironmentSlug } from './route-registry.js';
+import { type EnvironmentSlug, getRouteRegistry } from './route-registry.js';
 
 /**
  * Test scaffold: build a stub upstream stack that exposes the cross-stack
@@ -392,6 +392,42 @@ describe('QueueStack — SNS Failure Topic & DLQ Depth Alarm (Req 7.1, 7.3)', ()
       }
     }
     expect(foundAction).toBe(true);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────
+// Runtime SSM Parameters (design.md L37, L1011-L1018)
+// ─────────────────────────────────────────────────────────────────────────
+
+describe('QueueStack — runtime SSM parameters (Route Registry / queue / topic projections)', () => {
+  it('writes Main Queue URL, DLQ URL, and Failure Topic ARN parameters', () => {
+    const tpl = Template.fromStack(makeStack('dev'));
+
+    tpl.hasResourceProperties('AWS::SSM::Parameter', {
+      Name: '/event-router/dev/sqs/main-queue-url',
+      Type: 'String',
+    });
+    tpl.hasResourceProperties('AWS::SSM::Parameter', {
+      Name: '/event-router/dev/sqs/dlq-url',
+      Type: 'String',
+    });
+    tpl.hasResourceProperties('AWS::SSM::Parameter', {
+      Name: '/event-router/dev/notifications/failure-topic-arn',
+      Type: 'String',
+    });
+  });
+
+  it('projects every Route Registry entry to routing/{logicalRouteId}/project-name SSM parameters', () => {
+    const env: EnvironmentSlug = 'dev';
+    const tpl = Template.fromStack(makeStack(env));
+
+    for (const entry of getRouteRegistry(env)) {
+      tpl.hasResourceProperties('AWS::SSM::Parameter', {
+        Name: `/event-router/${env}/routing/${entry.logicalRouteId}/project-name`,
+        Type: 'String',
+        Value: entry.projectName,
+      });
+    }
   });
 });
 

@@ -83,6 +83,7 @@ import { Schedule, ScheduleExpression } from 'aws-cdk-lib/aws-scheduler';
 import { LambdaInvoke } from 'aws-cdk-lib/aws-scheduler-targets';
 import { type ITopic, Topic } from 'aws-cdk-lib/aws-sns';
 import { type IQueue, Queue, QueueEncryption } from 'aws-cdk-lib/aws-sqs';
+import { StringParameter } from 'aws-cdk-lib/aws-ssm';
 import type { Construct } from 'constructs';
 import {
   buildProjectArnsForEnv,
@@ -193,6 +194,42 @@ export class QueueStack extends Stack {
       displayName: `Event Router failure notifications (${env})`,
     });
     this.failureTopic = failureTopic;
+
+    // ─────────────────────────────────────────────────────────────────────
+    // 3.5. Runtime SSM Parameters owned by QueueStack
+    //
+    // design.md L37 / L1011-L1018:
+    //   Route Registry は SSM Parameter / Dispatcher IAM / deploy-time validator
+    //   の 3 派生を同一配列から生成する。QueueStack は Main/DLQ/SNS の
+    //   実リソースを所有しているため、自参照値も同 Stack 内で書き出す。
+    // ─────────────────────────────────────────────────────────────────────
+    new StringParameter(this, 'MainQueueUrlParam', {
+      parameterName: SsmPaths.sqsMainQueueUrl(env),
+      stringValue: mainQueue.queueUrl,
+      description: 'Main SQS Queue URL for Router enqueue and Dispatcher throttle re-enqueue.',
+    });
+
+    new StringParameter(this, 'DlqUrlParam', {
+      parameterName: SsmPaths.sqsDlqUrl(env),
+      stringValue: dlq.queueUrl,
+      description: 'DLQ URL for the EventBridge-scheduled DLQ Notifier polling loop.',
+    });
+
+    new StringParameter(this, 'FailureTopicArnParam', {
+      parameterName: SsmPaths.failureTopicArn(env),
+      stringValue: failureTopic.topicArn,
+      description: 'SNS Failure Topic ARN for DLQ Notifier publish and alarm notification.',
+    });
+
+    for (const entry of getRouteRegistry(env)) {
+      new StringParameter(this, `RouteProjectNameParam${toPascalCase(entry.logicalRouteId)}`, {
+        parameterName: SsmPaths.routingProjectName(env, entry.logicalRouteId),
+        stringValue: entry.projectName,
+        description:
+          `Route Registry projection: logicalRouteId=${entry.logicalRouteId} ` +
+          `resolves to CodeBuild projectName=${entry.projectName}.`,
+      });
+    }
 
     // ─────────────────────────────────────────────────────────────────────
     // 4. Dispatcher Lambda 実行 IAM Role(明示定義 + inline 最小権限束縛)
@@ -539,4 +576,13 @@ export class QueueStack extends Stack {
       projectNames: getProjectNamesForEnv(env),
     });
   }
+}
+
+function toPascalCase(value: string): string {
+  const converted = value
+    .split(/[^A-Za-z0-9]+/)
+    .filter((part) => part.length > 0)
+    .map((part) => `${part.charAt(0).toUpperCase()}${part.slice(1)}`)
+    .join('');
+  return converted.length > 0 ? converted : 'Route';
 }
