@@ -305,7 +305,7 @@
   - _Requirements: 5.2, 9.1, 9.3, 9.4_
   - _Boundary: tests/perf_
 
-- [ ] 7.7 dev 環境への CDK deploy + Service Hook 経由 E2E を実施する
+- [x] 7.7 dev 環境への CDK deploy + Service Hook 経由 E2E を実施する
   - 完全空アカウントに `cdk deploy --all --context env=dev` → SecureString 未存在で **HTTP 500 + `error:secret-bootstrap-missing`** を Service Hook で確認 → AWS CLI `put-parameter` → 30 秒以内に Service Hook test で 200(bootstrap 3 ステップ)
   - 同一 PR への連続 push(同 sourceCommit を 2 回)→ CodeBuild 起動 1 回のみ
   - Service Hook 自動再送(短/中/長/極長間隔)→ 全ケースで CodeBuild 起動 1 回のみ
