@@ -23,7 +23,7 @@ DLQ に到達したメッセージは **archive-first(S3 → SNS → Completed �
 
 - AWS CLI v2 / Node.js 24 LTS / pnpm 利用可能。
 - `s3:GetObject` (対象 archive bucket)、`sqs:SendMessage` (対象 Main Queue)、`kms:Decrypt` (archive bucket KMS) の権限を持つ IAM ロールでログイン済み。
-- 失敗発生日 (UTC) と `sqsMessageId` を SNS Failure Topic 通知 / CloudWatch Logs から取得済み。
+- `sqsMessageId` と `archiveS3Url` を SNS Failure Topic 通知 / CloudWatch Logs から取得済み。
 
 ### Step 1: SNS 通知から replay 対象を特定する
 
@@ -32,10 +32,9 @@ SNS 通知メッセージ JSON から以下を抽出する。
 | フィールド | 用途 |
 | --- | --- |
 | `sqsMessageId` | replay 対象の archive ファイル名 (= S3 key の stem) |
-| `archiveS3Url` | `s3://event-router-{env}-dlq-archive/yyyy/MM/dd/{sqsMessageId}.json` 形式 (`design.md` line 905) |
+| `archiveS3Url` | `s3://event-router-{env}-dlq-archive/yyyy/MM/dd/{sqsMessageId}.json` 形式 (`design.md` line 905)。`yyyy/MM/dd` を `YYYY-MM-DD` に変換して CLI の `--date` に渡す。例: `s3://.../2026/05/09/{sqsMessageId}.json` → `--date 2026-05-09` |
 | `correlationId` | CloudWatch Logs Insights で `dispatcher:failed` 等の最終失敗理由を引く検索キー |
 | `lastFailureReason` | replay 前の根本原因解消の確認用 |
-| `archivedAt` | yyyy-MM-dd 部分を `--date` 引数として CLI に渡す |
 
 ### Step 2: 根本原因の解消を確認する
 
@@ -107,8 +106,8 @@ pnpm tsx scripts/src/replay-archive.ts \
 - CloudWatch アラーム `event-router-{env}-router-500-rate` が発火。
 
 **期待される自動挙動**:
-- Service Hook の retry は 8 回(間隔最大数十分)で吸収するが、KMS 障害が長引くと probation 入りする可能性あり (`design.md` line 1212)。
-- 一過性 KMS 障害 (`KMSThrottlingException` 等) は SDK retry で吸収される。
+- 一過性 KMS 障害 (`KMSThrottlingException` 等) は SDK retry で吸収される可能性がある。
+- Router が HTTP 500 を返し続ける場合、Service Hook の `408/502/503/504` retry 対象外のため自動再送による吸収は期待せず、持続すると probation 入りする可能性がある (`design.md` line 1212)。
 
 **対応**:
 1. **CMK 状態確認**: `aws kms describe-key --key-id alias/event-router-{env}` で `KeyState` が `Enabled` であることを確認。`PendingDeletion` / `Disabled` は即時復旧操作。
