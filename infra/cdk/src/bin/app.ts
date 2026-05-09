@@ -1,16 +1,21 @@
-import { App, type AppProps, Stack } from 'aws-cdk-lib';
+import { App, type AppProps } from 'aws-cdk-lib';
+import { ArchiveStack } from '../lib/archive-stack.js';
+import { QueueStack } from '../lib/queue-stack.js';
+import type { EnvironmentSlug } from '../lib/route-registry.js';
+import { StorageStack } from '../lib/storage-stack.js';
+import { WebhookStack } from '../lib/webhook-stack.js';
 
 /**
  * CDK app entrypoint。
  *
  * ## SoT
- * - design.md L213(`bin/app.ts` = env からリージョン / アカウント解決の責務)
+ * - design.md L213(`bin/app.ts` = env からリージョン / アカウント解決 + 全 Stack wire の責務)
  * - design.md L1130(`cdk synth` は AWS API を呼ばず pure に保つ)
  * - requirements 10.1 / 10.2 / 10.5 / 10.9
  *
  * ## Env / Region 解決ロジック
  *
- * 1. `--context env=<env>` 必須。`dev` / `staging` / `prod` を想定し、
+ * 1. `--context env=<env>` 必須。`dev` / `staging` / `prod` のいずれか。
  *    どこにも default を置かない(デフォルト env は requirements 10.5 / 10.9 の
  *    環境分離 SoT を侵食するため許容しない)。
  * 2. `account` は **synth 時は undefined を許容**(env-agnostic stacks)。
@@ -20,6 +25,26 @@ import { App, type AppProps, Stack } from 'aws-cdk-lib';
  *    1. `CDK_DEFAULT_REGION`(deploy 時に AWS CLI が注入)
  *    2. `--context region=<region>` 上書き
  *    3. デフォルト `us-east-1`(明示プロファイル不在時の保守的選択)
+ *
+ * ## Stack 配線(Phase 5.1 → 5.6 で完結)
+ *
+ *   Storage ─┬─→ Queue ─┬─→ Webhook
+ *   Archive ─┘          │
+ *                       └ (Webhook depends on Queue.mainQueue)
+ *
+ *   - Storage: DynamoDB Idempotency / Attempt Log + SSM `String` シェル(task 5.3)
+ *   - Archive: S3 DLQ Archive Bucket + KMS CMK(task 5.4)
+ *   - Queue:   SQS Main/DLQ + Dispatcher + Notifier + Scheduler + SNS + Alarm + IAM
+ *              + RouteValidator(task 5.6)
+ *   - Webhook: API GW HTTP API + Router Lambda + KMS CMK + Router IAM(task 5.5)
+ *
+ *   Webhook は Storage の Idempotency Table と Queue の Main Queue を props で受け取り、
+ *   IAM grant のために cross-stack reference する。Queue は Storage の両 Table と
+ *   Archive の Bucket / KMS Key を props で受け取る。
+ *
+ *   `addDependency` で synth 時の deploy 順序を明示的に固定する(CDK は cross-stack
+ *   reference から自動推論できるが、明示しておくと cdk diff / deploy の挙動が
+ *   読み取りやすくなる)。
  *
  * ## Path remapping note
  *
@@ -41,8 +66,8 @@ const RESOLVED_ENV_CONTEXT_KEY = '__resolved_env';
  * - `--context env=<env>` 必須
  *
  * @param props 追加の AppProps(主にテストで `context` を直接注入するため)。
- * @returns 構築済みの `App`。スタックは Phase 5.2 - 5.6 で順次追加される。
- * @throws context.env 未指定 / 空文字のとき。
+ * @returns 構築済みの `App`。Storage / Archive / Queue / Webhook の 4 Stack が wired 済み。
+ * @throws context.env 未指定 / 空文字 / `dev|staging|prod` 以外のとき。
  */
 export interface BuildAppOptions extends AppProps {}
 
@@ -69,6 +94,15 @@ function resolveEnv(app: App): ResolvedEnv {
   return { account, region };
 }
 
+/**
+ * `env` 文字列が `EnvironmentSlug`(`dev` / `staging` / `prod`)に等しいことを
+ * 動的に検証する type guard。Route Registry / SSM パス命名 / 各 Stack の
+ * `environmentSlug` props に渡す前に必ず通す。
+ */
+function isEnvironmentSlug(value: string): value is EnvironmentSlug {
+  return value === 'dev' || value === 'staging' || value === 'prod';
+}
+
 export function buildApp(props: BuildAppOptions = {}): App {
   const app = new App(props);
 
@@ -80,36 +114,79 @@ export function buildApp(props: BuildAppOptions = {}): App {
         `Received: ${JSON.stringify(env)}`,
     );
   }
+  if (!isEnvironmentSlug(env)) {
+    throw new Error(
+      `CDK context "env" must be one of "dev" | "staging" | "prod". ` +
+        `Received: ${JSON.stringify(env)}.`,
+    );
+  }
 
   const resolved = resolveEnv(app);
 
-  // テスト用に解決結果を context として埋め込む。
-  // 本番 deploy では `Stack(this, id, { env: { account, region } })` の形で
-  // Phase 5.2 以降の各スタック側で参照する想定。
+  // テスト用に解決結果を context として埋め込む(`bin/app.test.ts` が参照)。
   app.node.setContext(RESOLVED_ENV_CONTEXT_KEY, resolved);
 
-  // 空の placeholder スタック。Phase 5.2 - 5.6 で webhook / queue / storage /
-  // archive / route-registry が個別 Stack として追加されると、本 placeholder は
-  // 削除される(本タスク 5.1 の Observable: "空 stack を返す状態で
-  // `cdk synth --context env=dev` が CloudFormation テンプレートを出力" を満たす
-  // ためのみに存在)。
-  new EventRouterPlaceholderStack(app, `event-router-${env}-placeholder`, {
-    env: { account: resolved.account, region: resolved.region },
+  const stackEnv = { account: resolved.account, region: resolved.region };
+
+  // ─────────────────────────────────────────────────────────────────────
+  // Storage Stack — DynamoDB Idempotency / Attempt Log + SSM `String` シェル
+  // (task 5.3、design.md L218、Req 10.3 / 10.5 / 10.8)
+  // ─────────────────────────────────────────────────────────────────────
+  const storage = new StorageStack(app, `event-router-${env}-storage`, {
+    env: stackEnv,
+    environmentSlug: env,
     description:
-      'Placeholder stack created by task 5.1. Replaced by webhook/queue/storage/archive stacks in tasks 5.2-5.6.',
+      'DynamoDB Idempotency Table + Dispatch Attempt Log Table + SSM String parameter shells.',
   });
+
+  // ─────────────────────────────────────────────────────────────────────
+  // Archive Stack — S3 DLQ Archive Bucket + KMS CMK
+  // (task 5.4、design.md L184 / L217、Req 7.1 / 7.4 / 10.8)
+  // ─────────────────────────────────────────────────────────────────────
+  const archive = new ArchiveStack(app, `event-router-${env}-archive`, {
+    env: stackEnv,
+    environmentSlug: env,
+    description:
+      'S3 DLQ Archive Bucket (Object Lock COMPLIANCE 90d, Lifecycle 30/180/365d) + KMS CMK.',
+  });
+
+  // ─────────────────────────────────────────────────────────────────────
+  // Queue Stack — SQS + Dispatcher + Notifier + Scheduler + SNS + Alarm + IAM
+  // + RouteValidator(task 5.6、design.md L213-217 / L740-787 / L869-925 / L980-1000)
+  //
+  // Storage / Archive を上流依存として props で受け取る。
+  // ─────────────────────────────────────────────────────────────────────
+  const queue = new QueueStack(app, `event-router-${env}-queue`, {
+    env: stackEnv,
+    environmentSlug: env,
+    idempotencyTable: storage.idempotencyTable,
+    attemptLogTable: storage.attemptLogTable,
+    archiveBucket: archive.archiveBucket,
+    archiveKmsKey: archive.archiveKey,
+    description:
+      'SQS Main/DLQ + Dispatcher + DLQ Notifier + EventBridge Scheduler + SNS Failure Topic + DLQ Depth Alarm + IAM + RouteValidator.',
+  });
+  queue.addDependency(storage);
+  queue.addDependency(archive);
+
+  // ─────────────────────────────────────────────────────────────────────
+  // Webhook Stack — API GW HTTP API + Router Lambda + KMS CMK + Router IAM
+  // (task 5.5、design.md L213-217 / L657-712)
+  //
+  // Storage の Idempotency Table と Queue の Main Queue を props で受け取る。
+  // ─────────────────────────────────────────────────────────────────────
+  const webhook = new WebhookStack(app, `event-router-${env}-webhook`, {
+    env: stackEnv,
+    environmentSlug: env,
+    idempotencyTable: storage.idempotencyTable,
+    mainQueue: queue.mainQueue,
+    description: 'API Gateway HTTP API + Router Lambda + KMS CMK + Router IAM Role.',
+  });
+  webhook.addDependency(storage);
+  webhook.addDependency(queue);
 
   return app;
 }
-
-/**
- * 本タスク(5.1)が成立するためだけの空 Stack。
- *
- * - Phase 5.2 - 5.6 で本格的な Stack が追加されると削除される
- * - リソースを 0 個で持つため `cdk synth` テンプレートは
- *   `Resources: {}` 同等になる
- */
-class EventRouterPlaceholderStack extends Stack {}
 
 // 直接 `node dist/bin/app.js` で起動された場合のみ synth を走らせる。
 // `vitest` から `import { buildApp } from './app.js'` した場合は副作用ゼロ。

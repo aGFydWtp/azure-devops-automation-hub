@@ -217,7 +217,7 @@
   - **Observable**: `cdk synth` テンプレートで API GW HTTP API + Router Lambda + KMS Key が定義され、Router IAM Policy に `ssm:PutParameter` が含まれない / `dynamodb:DeleteItem` が含まれることを snapshot test で assert
   - _Requirements: 1.1, 1.5, 1.7, 5.1, 10.1, 10.4, 10.7_
 
-- [ ] 5.6 Queue Stack(SQS + Dispatcher + Notifier + Scheduler + SNS + Alarm + IAM)を実装する
+- [x] 5.6 Queue Stack(SQS + Dispatcher + Notifier + Scheduler + SNS + Alarm + IAM)を実装する
   - `infra/cdk/lib/queue-stack.ts` に SQS Main Queue(`MessageRetentionPeriod=1209600` / `VisibilityTimeout=60` / RedrivePolicy で `maxReceiveCount=10`)+ DLQ(`MessageRetentionPeriod=1209600`)を作成する
   - Dispatcher Lambda(`timeout=30s`、`reservedConcurrency=5`、SQS event source、`reportBatchItemFailures=true`、`batchSize=cdk context`)+ DLQ Notifier Lambda(EventBridge Scheduler `rate(1 minute)` で起動)を作成する
   - SNS Failure Topic + CloudWatch DLQ Depth Alarm(`ApproximateNumberOfMessagesVisible >= 5 for 3 periods` → SNS)を作成する
