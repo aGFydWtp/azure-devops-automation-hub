@@ -148,7 +148,7 @@
 
 ## Phase 4. DLQ Notifier Lambda implementation
 
-- [ ] 4. archive-first DLQ Notifier Lambda を実装する
+- [x] 4. archive-first DLQ Notifier Lambda を実装する
 - [x] 4.1 (P) Notifier 側 Powertools Idempotency(MessageId 単位)を実装する
   - `lambda/dlq-notifier/src/idempotency.ts` に `createIdempotencyConfig("notifier")` 経由で Powertools 設定を構築する
   - key は `sqsMessageId` 単位(prefix は factory 内部で `notifier|`)、TTL 14 日(SSM `/event-router/{env}/idempotency/notifier-ttl-seconds`)

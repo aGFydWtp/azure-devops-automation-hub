@@ -269,6 +269,8 @@ describe('handler — happy path (Req 7.1, 7.2 — design lines 489-547)', () =>
     ddbDocMock.on(GetCommand).resolves({
       Item: {
         correlationId: 'sub-abc:notif-1',
+        status: 'failed',
+        buildId: 'pr-review-dev:build-1',
         lastFailureReason: 'CodeBuild ThrottlingException',
         lastAttemptAt: '2026-05-09T15:25:00Z',
         attemptCount: 3,
@@ -296,6 +298,24 @@ describe('handler — happy path (Req 7.1, 7.2 — design lines 489-547)', () =>
     expect(puts).toHaveLength(1);
     expect(puts[0].args[0].input.Bucket).toBe(ARCHIVE_BUCKET);
     expect(puts[0].args[0].input.Key).toMatch(/sqs-msg-happy\.json$/);
+    const archivedBody = JSON.parse(String(puts[0].args[0].input.Body)) as Record<string, unknown>;
+    expect(archivedBody.sqsMessageId).toBe('sqs-msg-happy');
+    expect(archivedBody.body).toBe(message.Body);
+    expect(archivedBody.receiptHandle).toBe('rcpt-1');
+    const archivedEvent = archivedBody.event as Record<string, unknown>;
+    expect(archivedEvent.eventType).toBe('git.pullrequest.updated');
+    expect(archivedEvent.correlationId).toBe('sub-abc:notif-1');
+    const archivedResource = archivedEvent.resource as Record<string, unknown>;
+    expect(archivedResource.repositoryId).toBe('repo-uuid-1');
+    expect(archivedResource.pullRequestId).toBe(42);
+    expect(archivedResource.sourceCommit).toBe('abc1234');
+    const archivedAttemptLog = archivedBody.attemptLog as Record<string, unknown>;
+    expect(archivedAttemptLog.status).toBe('failed');
+    expect(archivedAttemptLog.buildId).toBe('pr-review-dev:build-1');
+    expect(archivedAttemptLog.lastFailureReason).toBe('CodeBuild ThrottlingException');
+    expect(archivedAttemptLog.lastAttemptAt).toBe('2026-05-09T15:25:00Z');
+    expect(archivedAttemptLog.attemptCount).toBe(3);
+    expect(archivedAttemptLog.firstReceivedAt).toBe('2026-05-09T15:00:00Z');
 
     const publishes = snsMock.commandCalls(PublishCommand);
     expect(publishes).toHaveLength(1);
@@ -501,6 +521,16 @@ describe('handler — unparseable body (design line 922)', () => {
     expect(body.correlationId).toBe('sqs-msg-bad');
     // lastFailureReason fallback when no Attempt Log entry.
     expect(body.lastFailureReason).toBe('unknown');
+
+    const puts = s3Mock.commandCalls(PutObjectCommand);
+    expect(puts).toHaveLength(1);
+    const archivedBody = JSON.parse(String(puts[0].args[0].input.Body)) as Record<string, unknown>;
+    const archivedEvent = archivedBody.event as Record<string, unknown>;
+    expect(archivedEvent.eventType).toBe('unknown');
+    expect(archivedEvent.correlationId).toBe('sqs-msg-bad');
+    expect(archivedEvent.unparseable).toBe(true);
+    const archivedAttemptLog = archivedBody.attemptLog as Record<string, unknown>;
+    expect(archivedAttemptLog.lastFailureReason).toBe('unknown');
   });
 });
 
@@ -590,6 +620,12 @@ describe('handler — Attempt Log read failure (design line 881)', () => {
     expect(publishes).toHaveLength(1);
     const body = JSON.parse(publishes[0].args[0].input.Message ?? '{}') as Record<string, unknown>;
     expect(body.lastFailureReason).toBe('unknown');
+
+    const puts = s3Mock.commandCalls(PutObjectCommand);
+    expect(puts).toHaveLength(1);
+    const archivedBody = JSON.parse(String(puts[0].args[0].input.Body)) as Record<string, unknown>;
+    const archivedAttemptLog = archivedBody.attemptLog as Record<string, unknown>;
+    expect(archivedAttemptLog.lastFailureReason).toBe('unknown');
   });
 });
 

@@ -323,10 +323,10 @@ export function createHandler(
     // STEP 1: S3 archive — full DLQ message JSON.
     //
     // We capture the inbound message verbatim (body + receipt metadata +
-    // attributes) so the archive object is the SoT for any later replay
-    // or investigation (design.md line 540, Req 7.4). Capturing happens
-    // inside the wrapped fn so Powertools' IN_PROGRESS gate covers the
-    // entire archive call.
+    // attributes) plus parsed event and Attempt Log enrichment so the
+    // archive object is the SoT for any later replay or investigation
+    // (Req 7.2 / 7.4). Capturing happens inside the wrapped fn so
+    // Powertools' IN_PROGRESS gate covers the entire archive call.
     let archiveResult: ArchiveResult;
     try {
       const fullDlqMessage = {
@@ -335,6 +335,24 @@ export function createHandler(
         attributes,
         messageAttributes: input.messageAttributes,
         receiptHandle: input.receiptHandle,
+        event: {
+          eventType: parsed?.eventType ?? 'unknown',
+          correlationId: parsed?.correlationId ?? sqsMessageId,
+          ...(parsed?.resource !== undefined ? { resource: parsed.resource } : {}),
+          ...(unparseable ? { unparseable: true } : {}),
+        },
+        attemptLog: {
+          ...(logEntry?.status !== undefined ? { status: logEntry.status } : {}),
+          ...(logEntry?.buildId !== undefined ? { buildId: logEntry.buildId } : {}),
+          ...(logEntry?.firstReceivedAt !== undefined
+            ? { firstReceivedAt: logEntry.firstReceivedAt }
+            : {}),
+          lastFailureReason: logEntry?.lastFailureReason ?? 'unknown',
+          ...(logEntry?.lastAttemptAt !== undefined
+            ? { lastAttemptAt: logEntry.lastAttemptAt }
+            : {}),
+          ...(logEntry?.attemptCount !== undefined ? { attemptCount: logEntry.attemptCount } : {}),
+        },
       };
       archiveResult = await archiveClient.archive({
         sqsMessageId,

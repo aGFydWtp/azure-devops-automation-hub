@@ -72,9 +72,10 @@ const MILLIS_PER_DAY = 86_400_000;
  * the `sqsMessageId` (used as the per-day key suffix) and the
  * `fullDlqMessage` payload (serialized verbatim into the archive body).
  *
- * The handler MUST pass the complete DLQ message — body + receipt
- * metadata + attempt-log enrichment — so the archive object is the SoT
- * for any later replay or investigation (Req 7.2 / 7.4, design line 905).
+ * The handler MUST pass the complete DLQ message — original body,
+ * receipt metadata, parsed event summary, and attempt-log enrichment —
+ * so the archive object is the SoT for any later replay or investigation
+ * (Req 7.2 / 7.4, design line 905).
  */
 export interface DlqMessageInput {
   readonly sqsMessageId: string;
@@ -219,8 +220,8 @@ function computeRetainUntil(now: Date, retentionDays: number): Date {
  *   3. Builds the S3 key as `yyyy/MM/dd/{sqsMessageId}.json` (UTC).
  *   4. Issues a single `PutObjectCommand` with `ObjectLockMode=COMPLIANCE`,
  *      `ObjectLockRetainUntilDate=retainUntil`, `ServerSideEncryption=aws:kms`
- *      using the CDK-injected `SSEKMSKeyId`, and the full DLQ message
- *      JSON as the body with `ContentType=application/json`.
+ *      using the CDK-injected `SSEKMSKeyId`, and the full enriched DLQ
+ *      message JSON as the body with `ContentType=application/json`.
  *   5. Returns the `ArchiveResult` carrying `bucket` / `key` / `versionId`
  *      / `archiveS3Url`. Throws when the S3 response lacks `VersionId`,
  *      since Versioning is required by design.md line 905 / 914.
