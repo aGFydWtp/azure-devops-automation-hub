@@ -229,7 +229,7 @@
 ## Phase 6. Operational tooling and docs
 
 - [ ] 6. 運用 CLI と運用ドキュメントを揃える
-- [ ] 6.1 (P) S3 archive 起点の replay CLI を実装する
+- [x] 6.1 (P) S3 archive 起点の replay CLI を実装する
   - `scripts/replay-archive.ts` に `<sqsMessageId>` を引数に取り、archive bucket から `yyyy/MM/dd/{sqsMessageId}.json` を取得 → body 抽出 → Main Queue に `SendMessage` で再送する CLI を実装する
   - S3 オブジェクトは Object Lock COMPLIANCE で削除されない前提で、再送後も保持(削除しないコードパスのみ)
   - **Observable**: 単体テストで mock の `GetObjectCommand` 結果から body を抽出し、`SendMessageCommand` に元 body と元 message attribute(`throttleAttempt` などを **引き継がない**)で投入されることを assert
