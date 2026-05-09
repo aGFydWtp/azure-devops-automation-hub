@@ -236,7 +236,7 @@
   - _Requirements: 7.4_
   - _Boundary: scripts/replay-archive_
 
-- [ ] 6.2 (P) 運用ドキュメント(operations.md / runbook.md)を執筆する
+- [x] 6.2 (P) 運用ドキュメント(operations.md / runbook.md)を執筆する
   - `docs/operations.md` に **SecureString 3 ステップ bootstrap 手順**(CDK deploy → AWS CLI `put-parameter` → Service Hook test) + ローテーション手順 + External Spec Dependencies 表(四半期レビュー)を記載する
   - **buildspec 変更フロー**(worker のソースリポジトリ上の buildspec ファイル変更 + CDK 再デプロイのみ。運用画面・API 経由の動的変更を提供しない旨を明記)を `docs/operations.md` に追加する
   - `docs/runbook.md` に DLQ replay 手順(`scripts/replay-archive.ts` 経由)+ 失敗シナリオ別の対処(STEP 1 失敗、KMS 障害、Notifier Reserved Concurrency=0、CodeBuild クォータ枯渇、bootstrap 未完)を記載する
