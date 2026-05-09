@@ -269,7 +269,7 @@
   - _Boundary: lambda/dispatcher/tests_
   - _Depends: 3.6_
 
-- [ ] 7.3 (P) DLQ Notifier 統合テスト(archive-first + at-least-once SNS + 全件保証)を実装する
+- [x] 7.3 (P) DLQ Notifier 統合テスト(archive-first + at-least-once SNS + 全件保証)を実装する
   - 正常系: SDK mock の call sequence が STEP 1: S3 PutObject(`ObjectLockMode=COMPLIANCE`、`ObjectLockRetainUntilDate=now+90d`)→ STEP 2: SNS Publish(`sqsMessageId` + `archiveS3Url` + `archiveS3VersionId` 含む)→ STEP 3: Completed → STEP 4: DLQ DeleteMessage の順
   - STEP 1 失敗(S3 throw)→ SNS Publish と DLQ DeleteMessage が呼ばれない(多重通知 0)
   - STEP 2 失敗(1 回目)→ 同 sqsMessageId に対し SNS Publish が 2 回発生(at-least-once)+ DLQ DeleteMessage は 1 回(retry 後)
