@@ -27,7 +27,6 @@
 import { IdempotencyConfig } from '@aws-lambda-powertools/idempotency';
 import { DynamoDBPersistenceLayer } from '@aws-lambda-powertools/idempotency/dynamodb';
 import type { BasePersistenceLayer } from '@aws-lambda-powertools/idempotency/persistence';
-import type { IdempotencyConfigOptions } from '@aws-lambda-powertools/idempotency/types';
 
 /**
  * The three roles that share the DynamoDB Idempotency Table. The role is the
@@ -101,7 +100,14 @@ export interface IdempotencyConfigBundle {
   readonly keyPrefix: string;
 }
 
-export type IdempotencyConfigOverrides = Omit<IdempotencyConfigOptions, 'expiresAfterSeconds'>;
+type IdempotencyConfigConstructorOptions = NonNullable<
+  ConstructorParameters<typeof IdempotencyConfig>[0]
+>;
+
+export type IdempotencyConfigOverrides = Omit<
+  IdempotencyConfigConstructorOptions,
+  'expiresAfterSeconds'
+>;
 
 function readTtlSeconds(role: IdempotencyRole): number {
   const env = ROLE_ENV[role];
