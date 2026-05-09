@@ -288,7 +288,7 @@
   - _Requirements: 4.1, 4.2, 4.3, 4.4, 9.4_
   - _Boundary: shared/idempotency-tests, scripts_
 
-- [ ] 7.5 (P) CDK Route Registry / synth 純粋性 / Custom Resource ハンドラのテストを実装する
+- [x] 7.5 (P) CDK Route Registry / synth 純粋性 / Custom Resource ハンドラのテストを実装する
   - Snapshot test で `route-registry.ts` の同一配列から SSM Parameter のキー集合と Dispatcher IAM の `StartBuild` Resource ARN 集合が完全一致することを assert(片方更新で gating)
   - `cdk synth` を `AWS_PROFILE=invalid` で実行してエラーなく完了することを CI で gating(synth 純粋性 = AWS API 非依存)
   - Custom Resource ハンドラ(`route-validator-handler.ts`)の単体テストで `DescribeProjects` mock の不存在 / AccessDenied / 全実在で `onCreate` / `onUpdate` の reject / resolve を確認、`onDelete` は no-op
