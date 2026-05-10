@@ -436,8 +436,12 @@ describe('QueueStack — runtime SSM parameters (Route Registry / queue / topic 
 // ─────────────────────────────────────────────────────────────────────────
 
 describe('QueueStack — Dispatcher IAM least privilege (Req 10.7, design.md L37, L740-787)', () => {
+  // [PHASE 7.7 TEMP] dev は registry 空運用のため、staging で固定 ARN 配列の
+  // 観測を行う(staging は引き続き pr-review エントリ 1 件)。dev は Statement
+  // 自体が生成されないことを別途 assert する。復帰時は dev に戻す。
+  // 関連: docs/e2e-dev-checklist.md シナリオ Z。
   it('Dispatcher IAM `codebuild:StartBuild` Resource is a fixed ARN list (NOT wildcard *) derived from buildProjectArnsForEnv', () => {
-    const tpl = Template.fromStack(makeStack('dev'));
+    const tpl = Template.fromStack(makeStack('staging'));
     const policies = tpl.findResources('AWS::IAM::Policy');
     let foundFixedArnStmt = false;
     for (const policy of Object.values(policies)) {
@@ -456,7 +460,8 @@ describe('QueueStack — Dispatcher IAM least privilege (Req 10.7, design.md L37
         // CDK emits a string when there is 1 resource and an array when >= 2.
         // Either shape is acceptable; what matters is the **value(s)** match the
         // ARN(s) derived from buildProjectArnsForEnv (literal, non-wildcard).
-        const arnRegex = /^arn:aws:codebuild:us-east-1:123456789012:project\/pr-review-runner-dev$/;
+        const arnRegex =
+          /^arn:aws:codebuild:us-east-1:123456789012:project\/pr-review-runner-staging$/;
         if (typeof stmt.Resource === 'string') {
           expect(stmt.Resource).toMatch(arnRegex);
         } else {
@@ -471,6 +476,32 @@ describe('QueueStack — Dispatcher IAM least privilege (Req 10.7, design.md L37
       }
     }
     expect(foundFixedArnStmt).toBe(true);
+  });
+
+  // [PHASE 7.7 TEMP] dev で registry が空のとき、codebuild:StartBuild Statement
+  // 自体が生成されないことを構造的に保証する(空配列 Resource を持つ Statement
+  // は CFN MalformedPolicyDocument を引き起こすため、queue-stack.ts の if ガード
+  // で Statement 自体を skip している)。復帰時はこの test を削除して
+  // staging-based test を dev に戻すこと。
+  it('Dispatcher IAM omits codebuild:StartBuild Statement entirely when route-registry is empty for the env (PHASE 7.7 TEMP)', () => {
+    const tpl = Template.fromStack(makeStack('dev'));
+    const policies = tpl.findResources('AWS::IAM::Policy');
+    let foundStartBuildStmt = false;
+    for (const policy of Object.values(policies)) {
+      const stmts = ((policy as { Properties?: { PolicyDocument?: { Statement?: unknown[] } } })
+        .Properties?.PolicyDocument?.Statement ?? []) as Array<{
+        Effect?: string;
+        Action?: string | string[];
+      }>;
+      for (const stmt of stmts) {
+        if (stmt.Effect !== 'Allow') continue;
+        const actions = Array.isArray(stmt.Action) ? stmt.Action : [stmt.Action];
+        if (actions.includes('codebuild:StartBuild')) {
+          foundStartBuildStmt = true;
+        }
+      }
+    }
+    expect(foundStartBuildStmt).toBe(false);
   });
 
   it('Dispatcher IAM does NOT include dynamodb:DeleteItem (Powertools handles via conditional update; only Router has DeleteItem)', () => {

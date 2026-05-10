@@ -19,6 +19,7 @@
 - **Azure DevOps organization + project**: dev 専用の Organization と Project を 1 つ用意し、PR / Build / Work Item の Service Hook 設定先として使う。本番組織は使わない (誤通知防止)。
 - **CodeBuild prerequisite**: `pr-review-runner-dev` Project は **本基盤 deploy 前に別途存在している必要がある**(`infra/cdk/src/lib/route-registry.ts` の dev エントリ、`pr-review-worker` spec が所有)。Custom Resource validator が `BatchGetProjects` で実在を検証する設計のため、未存在だとシナリオ A の deploy が失敗する。
   - 検証: `aws codebuild batch-get-projects --names pr-review-runner-dev --region "$AWS_REGION"`(`projectsNotFound` が空であること)。
+  - **`pr-review-worker` spec が未完成 (= `pr-review-runner-dev` Project が未 deploy) の場合**: 本前提を満たせないので、まず **シナリオ Z (暫定 bootstrap)** を実行して platform を単独 deploy し、worker 完成後に復帰手順で route-registry を戻す。シナリオ Z 経由ではシナリオ A/D/E/F/I/G を実行可能、シナリオ B/C/D の CodeBuild 起動観測パートと H は worker 完成後の復帰時に実行する。
 - **ローカル前提**: Node.js 24 LTS / pnpm / AWS CLI v2 / `npx cdk` (devDependency 経由)。
 
 ### 環境変数のセットアップ
@@ -1065,12 +1066,245 @@ DLQ 到達系 (シナリオ D / I) では SNS message に `sqsMessageId` / `arch
 
 `docs/runbook.md` 「Escalation flow」を参照し、各環境ごとの SRE / オーナー責任で具体化された runbook の連絡先・SLO に従う。
 
+## シナリオ Z: pr-review-worker 未完成時の暫定 bootstrap (registry 一時空)
+
+**対応 Req**: 1.1 / 1.7 / 2.4 (一時的に緩和) / 5.4 / 7.1 / 7.2 / 7.4 / 10.1 / 10.4 / 10.6 / 10.8 / 11.1
+**設計参照**: design.md L50 Adjacent expectations / Req 11.1 (デプロイ済みとなった上で) / `infra/cdk/src/lib/route-validator-handler.ts:99-144` (BatchGetProjects 検証 + missing project rejection)
+
+### 適用条件
+
+- `.kiro/specs/pr-review-worker/` の spec が brief 段階 (design / tasks / 実装 未着手) で、`pr-review-runner-dev` CodeBuild Project が dev account に未作成
+- `RouteValidator` Custom Resource が `CREATE_FAILED` で deploy が止まっている (これはシナリオ G の自然発生 = 設計通りの防御)
+- platform 単独で観測可能なシナリオ (A / D / E / F / G / I) を今すぐ完走したい
+
+### 観測戦略
+
+| シナリオ | シナリオ Z 下での実行可否 | 備考 |
+| --- | --- | --- |
+| A | 完全実行可 | bootstrap 3 step + Service Hook 200 |
+| B | **不可** (CodeBuild 起動部) | worker 完成後の復帰時に実行 |
+| C | **不可** (CodeBuild 起動部) | worker 完成後の復帰時に実行 |
+| D | **挙動変化あり** で実行可 | Dispatcher は registry 空のため `resolveProjectName` で `ProjectNotResolvedError` (terminal) → 直接 DLQ 行き。S3 archive 25 件 + DLQ 空 + SNS Publish 25 回は同じ shape で観測可能。CodeBuild 起動 0 回は worker 完成後の復帰時に観測 |
+| E | 実行可 (D の archive を起点に IAM/root delete-object 拒否) | 完全に同じ |
+| F | 完全実行可 (DDB 一時障害シミュレーション) | 同じ |
+| G | **既に発火済み** (今回の `CREATE_FAILED` がそれ) | CFN events に CREATE_FAILED + RouteValidator reject — 別途記録する |
+| H | StartBuild 観測部のみ不可。`dispatcher:in-progress-deferred` は観測可能 | CodeBuild 起動部は worker 完成後 |
+| I | D の archive を起点に replay-archive CLI 実行可 | 同じ |
+
+### Step 1: 失敗 stack の rollback 解消
+
+```bash
+export AWS_PROFILE=487854277464  # ← 自分の dev account
+export AWS_REGION=ap-northeast-1
+
+# storage / archive は CREATE_COMPLETE 済み (RETAIN policy で再 deploy 安全)。確認のみ。
+for s in storage archive; do
+  aws cloudformation describe-stacks --stack-name event-router-dev-${s} \
+    --query 'Stacks[0].StackStatus' --output text
+done
+
+# webhook が deploy 試行されていれば先に削除 (queue 失敗で多くは存在しない想定)
+aws cloudformation delete-stack --stack-name event-router-dev-webhook 2>/dev/null || true
+aws cloudformation wait stack-delete-complete --stack-name event-router-dev-webhook 2>/dev/null || true
+
+# queue stack を削除 (ROLLBACK_COMPLETE のため update 不可、削除して再 deploy)
+aws cloudformation delete-stack --stack-name event-router-dev-queue
+aws cloudformation wait stack-delete-complete --stack-name event-router-dev-queue
+```
+
+### Step 2: TEMP コード修正 (4 ファイル)
+
+**注意**: 以下の修正は **すべて `// [PHASE 7.7 TEMP]` コメント付きで一時的なもの**。pr-review-worker spec 完成 + Project deploy 完了時に "復帰手順" で revert する。
+
+#### 2-a. `infra/cdk/src/lib/route-registry.ts` (dev を空配列に)
+
+L66-77 の `dev:` 配列を以下に置換:
+
+```typescript
+// [PHASE 7.7 TEMP] pr-review-worker spec が deploy 完了するまで dev は空運用。
+// 復帰条件: pr-review-runner-dev CodeBuild Project が CREATE_COMPLETE になったら
+// 下記コメント行を有効化し、route-registry.test.ts と route-registry-drift.test.ts
+// の dev assertion を pr-review 1 件に戻す + queue-stack.ts の codebuildProjectArns
+// ガードも revert する。関連: design.md L50 Adjacent expectations / Req 11.1 /
+// docs/e2e-dev-checklist.md シナリオ Z。
+dev: Object.freeze([
+  // Object.freeze({ logicalRouteId: 'pr-review', projectName: 'pr-review-runner-dev' }),
+]) as ReadonlyArray<RouteRegistryEntry>,
+```
+
+staging / prod は変更しない。
+
+#### 2-b. `infra/cdk/src/lib/route-registry.test.ts` (dev assertions を空配列前提に)
+
+3 箇所の `expect(...)` を `[]` 前提に変更し、それぞれに `// [PHASE 7.7 TEMP]` コメントを付ける:
+
+- L60-64 `it('contains pr-review for dev', ...)` → `expect(ROUTE_REGISTRY.dev).toEqual([])`
+- L80-83 `it('returns the dev array', ...)` → `expect(entries).toEqual([])`
+- L105-106 `it('returns project name array for dev', ...)` → `expect(getProjectNamesForEnv('dev')).toEqual([])`
+- L131-134 `it('returns ARN array for dev', ...)` → `expect(arns).toEqual([])`
+
+#### 2-c. `infra/cdk/src/lib/route-registry-drift.test.ts` (dev sanity を緩和)
+
+L220 の `expect(getRouteRegistry('dev').length).toBeGreaterThan(0)` を `toBeGreaterThanOrEqual(0)` に緩和。staging / prod の `> 0` は維持。`// [PHASE 7.7 TEMP]` コメント付与。
+
+#### 2-d. `infra/cdk/src/lib/queue-stack.ts` (空 IAM ガード追加)
+
+L258-266 の `codebuild:StartBuild` `addToPolicy` を `if (codebuildProjectArns.length > 0)` でガード:
+
+```typescript
+// [PHASE 7.7 TEMP] route-registry が env 別に空配列のとき、CFN は
+// `Resource: []` を含む IAM Statement を reject する(`MalformedPolicyDocument`)。
+// dev は pr-review-worker deploy 完了まで空運用するため、空配列のときは
+// Statement 自体を生成しない。復帰時はこの if ガードを撤去して常に
+// addToPolicy(...) を呼ぶ形に revert する。
+const codebuildProjectArns = [...buildProjectArnsForEnv(env, region, account)];
+if (codebuildProjectArns.length > 0) {
+  this.dispatcherRole.addToPolicy(
+    new PolicyStatement({
+      sid: 'DispatcherStartBuildOnRegistryProjects',
+      effect: Effect.ALLOW,
+      actions: ['codebuild:StartBuild'],
+      resources: codebuildProjectArns,
+    }),
+  );
+}
+```
+
+#### 2-e. `infra/cdk/src/lib/queue-stack.test.ts` (test も連動修正)
+
+`describe('QueueStack — Dispatcher IAM least privilege ...')` 内の `it('Dispatcher IAM \`codebuild:StartBuild\` Resource is a fixed ARN list ...')` を `staging` env で実行するよう変更し、別途 `it('Dispatcher IAM omits codebuild:StartBuild Statement entirely when route-registry is empty for the env (PHASE 7.7 TEMP)')` を追加して dev で Statement 自体が生成されないことを assert する。
+
+#### 2-f. 検証
+
+```bash
+cd /Users/haruki/Documents/azure-devops-automation-hub
+pnpm tsc -b
+pnpm vitest run infra/cdk/src/lib/route-registry.test.ts \
+                infra/cdk/src/lib/route-registry-drift.test.ts \
+                infra/cdk/src/lib/queue-stack.test.ts \
+                infra/cdk/src/bin/app.test.ts
+pnpm biome check infra/cdk/src/lib/route-registry.ts \
+                 infra/cdk/src/lib/queue-stack.ts
+bash scripts/check-idempotency-prefix.sh
+```
+
+全 pass を確認。
+
+### Step 3: synth purity + 空 IAM patch effective 確認
+
+```bash
+cd infra/cdk
+
+# AWS_PROFILE=invalid で synth 動作 (AWS API 非依存)
+AWS_PROFILE=invalid npx cdk synth --context env=dev --output cdk.out.validate > /dev/null
+echo "synth exit: $?"  # 期待: 0
+
+# 空 IAM Resource patch が effective か確認 (codebuild:StartBuild が dev template に存在しないこと)
+grep -l "codebuild:StartBuild" cdk.out.validate/*.template.json && \
+  echo "WARN: Statement 残存 — patch 失敗" || \
+  echo "OK: Statement is correctly omitted (registry empty)"
+
+rm -rf cdk.out.validate
+
+# diff
+AWS_PROFILE=487854277464 npx cdk diff --all --context env=dev
+```
+
+### Step 4: deploy
+
+```bash
+cd infra/cdk
+AWS_PROFILE=487854277464 npx cdk deploy --all --context env=dev --require-approval never
+
+# 全 4 stack CREATE_COMPLETE 確認
+for s in storage archive queue webhook; do
+  aws cloudformation describe-stacks --stack-name event-router-dev-${s} \
+    --query 'Stacks[0].StackStatus' --output text
+done
+```
+
+### Step 5: SecureString 投入 + Service Hook test
+
+```bash
+aws ssm put-parameter \
+  --type SecureString \
+  --key-id alias/event-router-dev \
+  --name /event-router/dev/auth/shared-secret \
+  --value "$(openssl rand -base64 32)" \
+  --region ap-northeast-1
+
+# Webhook URL の取得 (前提と準備セクションの discovery preamble 経由)
+WEBHOOK_API_ID=$(aws cloudformation describe-stack-resources \
+  --stack-name event-router-dev-webhook \
+  --logical-resource-id WebhookApi \
+  --query "StackResources[0].PhysicalResourceId" --output text)
+WEBHOOK_URL="https://${WEBHOOK_API_ID}.execute-api.${AWS_REGION}.amazonaws.com/webhooks/azure-devops"
+echo "Webhook URL: ${WEBHOOK_URL}"
+```
+
+シナリオ A の Step 4 以降に従い Service Hook test → HTTP 200 + `accepted: true` を確認。
+
+### Step 6: 実行可能なシナリオを実行
+
+A / D / E / F / G / I を順次実行 (上記「観測戦略」表参照)。各シナリオで PASS / FAIL を記録。
+
+### シナリオ Z 復帰手順 (pr-review-worker 完成 + CodeBuild Project deploy 完了後に実行)
+
+#### Step 1: TEMP 修正の検出
+
+```bash
+cd /Users/haruki/Documents/azure-devops-automation-hub
+git grep -n "PHASE 7.7 TEMP"
+```
+
+修正箇所がすべてリストされる。これを基に手動 revert または `git revert <暫定コミット>`。
+
+#### Step 2: revert + 検証
+
+```bash
+# 4 ファイル (route-registry.ts / route-registry.test.ts / route-registry-drift.test.ts / queue-stack.ts / queue-stack.test.ts) の TEMP 修正を撤去
+# (route-registry.ts dev 配列を pr-review エントリ 1 件に戻す、test も dev=空 → dev=pr-review に戻す等)
+
+pnpm tsc -b
+pnpm vitest run infra/cdk/src/lib/
+pnpm biome check infra/cdk/src/
+
+# Cleanup gate
+git grep -n "PHASE 7.7 TEMP" || echo "TEMP コメント残存なし — revert 完了"
+```
+
+#### Step 3: 再 deploy
+
+```bash
+cd infra/cdk
+
+# diff で SSM Parameter `/event-router/dev/routing/pr-review/project-name` 追加 +
+# Dispatcher IAM Resource に ARN 追加 + RouteValidator Custom Resource Property 更新
+# が出ることを確認
+AWS_PROFILE=487854277464 npx cdk diff --all --context env=dev
+
+# deploy
+AWS_PROFILE=487854277464 npx cdk deploy --all --context env=dev --require-approval never
+```
+
+#### Step 4: 残シナリオ実行
+
+シナリオ B / C / D の CodeBuild 起動観測パート + H を実行 (前述の e2e-dev-checklist.md 各シナリオに従う)。
+
+### Risk と緩和
+
+- **Req 2.4 (registry SoT 不変) を一時的に緩和**: git history で「PHASE 7.7 TEMP」期間を追跡可能にし、復帰の cleanup gate (`git grep "PHASE 7.7 TEMP"`) を運用 SOP に組み込む
+- **TEMP コメント残存リスク**: 復帰 Step 1 / Step 2 で grep が 0 件であることを必ず確認。CI に組み込む場合は別途 phase で
+- **空 IAM ガード忘れ**: queue-stack.ts の `if (codebuildProjectArns.length > 0)` を撤去せずに registry を戻すと、空配列のときに CFN reject が起きる。Step 2 では「if ガード自体を撤去 + 常に addToPolicy 呼ぶ」が正しい revert
+- **シナリオ D の挙動変化**: registry 空時の Dispatcher は `ProjectNotResolvedError` で terminal → DLQ 行き。観測 shape は同じだが、worker 完成後の復帰時に「StartBuild 起動 + 25 件処理」を別途実行する必要がある
+
 ## 関連ドキュメント
 
 - `docs/operations.md`: 通常運用 / 初回 bootstrap (Step 2 の AWS CLI コマンド SoT) / シークレットローテーション / 観測性。
 - `docs/runbook.md`: 障害対応 / DLQ replay 手順 / 失敗シナリオ別対処 / 観測クエリ集。
 - `scripts/src/replay-archive.ts`: シナリオ I で使用する replay CLI(`docs/runbook.md` 経由で正式運用ツール)。
-- `infra/cdk/src/lib/route-registry.ts`: シナリオ G で一時編集する Route Registry SoT。
+- `infra/cdk/src/lib/route-registry.ts`: シナリオ G で一時編集する Route Registry SoT。シナリオ Z で恒久編集する。
 - `infra/cdk/src/lib/route-validator-handler.ts`: シナリオ G で動作する `BatchGetProjects` での実在検証ハンドラ。
 - `.kiro/specs/event-router-platform/requirements.md`: 要件定義 (Req 1.1 / 1.3 / 1.4 / 1.7 / 2.4 / 4.2 / 4.4 / 5.4 / 6.1 / 6.3 / 6.4 / 7.1 / 7.2 / 7.3 / 7.4 / 9.3 / 9.4 / 10.1 / 10.4 / 10.6 / 10.8 / 11.1)。
 - `.kiro/specs/event-router-platform/design.md`: 設計詳細 (line 1308-1337 E2E Tests / line 1224-1233 Error Categories / line 905 archive key shape / line 539 Object Lock COMPLIANCE / line 988-998 timing invariant)。
+- `.kiro/specs/pr-review-worker/brief.md`: シナリオ Z の前提となる worker spec (本書執筆時点では brief のみ)。

@@ -58,9 +58,10 @@ describe('ROUTE_REGISTRY — immutability (Req 2.4)', () => {
 
 describe('ROUTE_REGISTRY — Phase 1 entries (design.md product.md, brief)', () => {
   it('contains pr-review for dev', () => {
-    expect(ROUTE_REGISTRY.dev).toEqual([
-      { logicalRouteId: 'pr-review', projectName: 'pr-review-runner-dev' },
-    ]);
+    // [PHASE 7.7 TEMP] dev は pr-review-worker deploy 完了まで空運用。
+    // 復帰時は元の `[{ logicalRouteId: 'pr-review', projectName: 'pr-review-runner-dev' }]`
+    // assertion に戻す。関連: docs/e2e-dev-checklist.md シナリオ Z。
+    expect(ROUTE_REGISTRY.dev).toEqual([]);
   });
 
   it('contains pr-review for staging', () => {
@@ -78,8 +79,9 @@ describe('ROUTE_REGISTRY — Phase 1 entries (design.md product.md, brief)', () 
 
 describe('getRouteRegistry — env routing (Req 10.1, 11.1)', () => {
   it('returns the dev array', () => {
+    // [PHASE 7.7 TEMP] dev 空運用中。docs/e2e-dev-checklist.md シナリオ Z 参照。
     const entries = getRouteRegistry('dev');
-    expect(entries).toEqual([{ logicalRouteId: 'pr-review', projectName: 'pr-review-runner-dev' }]);
+    expect(entries).toEqual([]);
   });
 
   it('returns the staging array', () => {
@@ -103,7 +105,8 @@ describe('getRouteRegistry — env routing (Req 10.1, 11.1)', () => {
 
 describe('getProjectNamesForEnv — derivation source for IAM/SSM (Req 2.1, 2.4)', () => {
   it('returns project name array for dev', () => {
-    expect(getProjectNamesForEnv('dev')).toEqual(['pr-review-runner-dev']);
+    // [PHASE 7.7 TEMP] dev 空運用中。docs/e2e-dev-checklist.md シナリオ Z 参照。
+    expect(getProjectNamesForEnv('dev')).toEqual([]);
   });
 
   it('returns project name array for staging', () => {
@@ -129,8 +132,9 @@ describe('buildProjectArn — pure ARN constructor (Req 10.1)', () => {
 
 describe('buildProjectArnsForEnv — IAM Resource list derivation (design.md L1130)', () => {
   it('returns ARN array for dev', () => {
+    // [PHASE 7.7 TEMP] dev 空運用中。docs/e2e-dev-checklist.md シナリオ Z 参照。
     const arns = buildProjectArnsForEnv('dev', 'us-east-1', '123456789012');
-    expect(arns).toEqual(['arn:aws:codebuild:us-east-1:123456789012:project/pr-review-runner-dev']);
+    expect(arns).toEqual([]);
   });
 
   it('returns ARN array for staging with custom region', () => {

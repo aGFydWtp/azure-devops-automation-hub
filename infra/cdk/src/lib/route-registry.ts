@@ -65,8 +65,14 @@ export interface RouteRegistryEntry {
  */
 export const ROUTE_REGISTRY: Readonly<Record<EnvironmentSlug, ReadonlyArray<RouteRegistryEntry>>> =
   Object.freeze({
+    // [PHASE 7.7 TEMP] pr-review-worker spec が deploy 完了するまで dev は空運用。
+    // 復帰条件: pr-review-runner-dev CodeBuild Project が CREATE_COMPLETE になったら
+    // 下記コメント行を有効化し、route-registry.test.ts と route-registry-drift.test.ts
+    // の dev assertion を pr-review 1 件に戻す + queue-stack.ts の codebuildProjectArns
+    // ガードも revert する。関連: design.md L50 Adjacent expectations / Req 11.1 /
+    // docs/e2e-dev-checklist.md シナリオ Z。
     dev: Object.freeze([
-      Object.freeze({ logicalRouteId: 'pr-review', projectName: 'pr-review-runner-dev' }),
+      // Object.freeze({ logicalRouteId: 'pr-review', projectName: 'pr-review-runner-dev' }),
     ]) as ReadonlyArray<RouteRegistryEntry>,
     staging: Object.freeze([
       Object.freeze({ logicalRouteId: 'pr-review', projectName: 'pr-review-runner-staging' }),

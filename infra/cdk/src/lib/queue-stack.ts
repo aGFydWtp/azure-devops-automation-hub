@@ -255,15 +255,24 @@ export class QueueStack extends Stack {
     });
 
     // codebuild:StartBuild — 固定 ARN 配列(`*` 不可、Req 10.7、design.md L37, L762)
+    //
+    // [PHASE 7.7 TEMP] route-registry が env 別に空配列のとき、CFN は
+    // `Resource: []` を含む IAM Statement を reject する(`MalformedPolicyDocument`)。
+    // dev は pr-review-worker deploy 完了まで空運用するため、空配列のときは
+    // Statement 自体を生成しない。復帰時はこの if ガードを撤去して常に
+    // addToPolicy(...) を呼ぶ形に revert する。関連: docs/e2e-dev-checklist.md
+    // シナリオ Z / route-registry.ts の [PHASE 7.7 TEMP] コメント。
     const codebuildProjectArns = [...buildProjectArnsForEnv(env, region, account)];
-    this.dispatcherRole.addToPolicy(
-      new PolicyStatement({
-        sid: 'DispatcherStartBuildOnRegistryProjects',
-        effect: Effect.ALLOW,
-        actions: ['codebuild:StartBuild'],
-        resources: codebuildProjectArns,
-      }),
-    );
+    if (codebuildProjectArns.length > 0) {
+      this.dispatcherRole.addToPolicy(
+        new PolicyStatement({
+          sid: 'DispatcherStartBuildOnRegistryProjects',
+          effect: Effect.ALLOW,
+          actions: ['codebuild:StartBuild'],
+          resources: codebuildProjectArns,
+        }),
+      );
+    }
 
     // sqs:SendMessage on Main Queue(throttle 再 enqueue 用、design.md L758, L996)
     this.dispatcherRole.addToPolicy(
