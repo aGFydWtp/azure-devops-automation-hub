@@ -1,0 +1,26 @@
+{
+  "name": "@event-router/pr-review-worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "scripts": {
+    "build": "tsc -b",
+    "clean": "tsc -b --clean",
+    "test": "vitest run",
+    "check": "biome check .",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.95.0",
+    "@aws-sdk/client-ssm": "^3.700.0",
+    "diff": "^7.0.0",
+    "zod": "^4.4.0"
+  },
+  "devDependencies": {
+    "@types/diff": "^7.0.0",
+    "@types/node": "^24.0.0",
+    "aws-sdk-client-mock": "^4.1.0",
+    "vitest": "^3.0.0"
+  }
+}

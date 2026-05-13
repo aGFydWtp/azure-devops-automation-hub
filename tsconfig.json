@@ -5,6 +5,8 @@
     { "path": "./lambda/router" },
     { "path": "./lambda/dispatcher" },
     { "path": "./lambda/dlq-notifier" },
+    { "path": "./lambda/codebuild-failure-notifier" },
+    { "path": "./workers/pr-review" },
     { "path": "./infra/cdk" },
     { "path": "./scripts" },
     { "path": "./tests/perf" }

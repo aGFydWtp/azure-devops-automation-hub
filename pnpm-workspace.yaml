@@ -3,6 +3,8 @@ packages:
   - lambda/router
   - lambda/dispatcher
   - lambda/dlq-notifier
+  - lambda/codebuild-failure-notifier
+  - workers/pr-review
   - infra/cdk
   - scripts
   - tests/perf
