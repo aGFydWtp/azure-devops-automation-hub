@@ -119,7 +119,7 @@
   - _Requirements: 4.6, 5.1, 5.2, 5.3, 5.6, 9.5_
   - _Boundary: SecretLoader_
 
-- [ ] 3.2 (P) azure-devops-client: fetch wrapper with retry, abort signal, zod parse, pagination loop
+- [x] 3.2 (P) azure-devops-client: fetch wrapper with retry, abort signal, zod parse, pagination loop
   - `workers/pr-review/src/azure-devops-client.ts` に `AzureDevOpsClient` interface を実装。Node 24 ネイティブ `fetch` で 6 メソッド `getPullRequest` / `listIterations` / `getIterationChanges` / `getItem` / `listThreads` / `postThread` を提供。Basic 認証ヘッダ、`api-version=7.1` 固定
   - `fetchWithRetry` ヘルパに集約: 401/403 即 throw、その他 4xx 即 throw、429 は `Retry-After` 尊重 + 最大 3 回、5xx / network failure 指数バックオフ(初期 500ms、最大 4 秒)+ 最大 4 回
   - **`getIterationChanges` は内部で pagination loop**: 初回は `$top=2000&$skip=0` で取得、レスポンスの `nextSkip` が undefined になるか `MAX_CHANGES_PAGES = 3`(定数として client module 内で固定)に到達するまで `$skip` を進めて繰り返し呼び出し。各 page を結合した `IterationChangesResult { changeEntries, pagesFetched, apiPageLimitReached, totalEntriesFetched }` を返す。MAX 到達時は `apiPageLimitReached: true`(Codex 11 巡目 Critical Issue 2、Azure REST 7.1 仕様 `learn.microsoft.com/.../pull-request-iteration-changes/get`)
