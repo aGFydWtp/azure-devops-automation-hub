@@ -83,7 +83,7 @@
   - _Requirements: 1.3, 4.1, 4.2, 9.4_
   - _Boundary: PromptBuilder_
 
-- [ ] 2.7 (P) comment-marker: emit and detect CORRELATION_ID HTML comment marker
+- [x] 2.7 (P) comment-marker: emit and detect CORRELATION_ID HTML comment marker
   - `workers/pr-review/src/comment-marker.ts` に `MARKER_PREFIX = '<!-- pr-review-worker:correlation-id='` const、`wrapWithMarker(body, correlationId): string`、`extractCorrelationIds(content): string[]` を実装
   - `comment-marker.test.ts` で(a) `wrapWithMarker` 出力が marker 末尾、(b) `extractCorrelationIds` 複数 marker 抽出、(c) marker 無し本文で空配列、(d) 不正形式 marker を抽出しない
   - 観測可能: `vitest --run comment-marker` 全テスト green
