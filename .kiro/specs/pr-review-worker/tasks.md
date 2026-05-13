@@ -53,7 +53,7 @@
   - _Requirements: 1.5_
   - _Boundary: DeadlineGuard_
 
-- [ ] 2.4 (P) noise-filter: IterationChange path filter with file cap
+- [x] 2.4 (P) noise-filter: IterationChange path filter with file cap
   - `workers/pr-review/src/noise-filter.ts` に `filterIterationChanges(changes: IterationChange[], opts?: { fileCap?: number }): IterationChangeFiltered` を実装(default `fileCap = 40`)
   - 除外パターン(ハードコード): `**/*.lock`、`**/pnpm-lock.yaml`、`**/package-lock.json`、`**/yarn.lock`、`**/*.min.*`、`**/node_modules/**`、`**/dist/**`、`**/build/**`、`**/*.snap`、`**/__snapshots__/**`、`**/*.png`、`**/*.jpg`、`**/*.jpeg`、`**/*.gif`、`**/*.pdf`、`**/*.svg`、`**/*.zip`
   - 戻り値 `{ kept, dropped: { path, reason: 'noise' | 'binary' | 'over-file-cap' }[] }`。noise / binary 候補は path 段階(`change.item.path` のみ)で除外、`getItem` 呼出前で完結
