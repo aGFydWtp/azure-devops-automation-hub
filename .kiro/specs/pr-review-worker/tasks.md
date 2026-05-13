@@ -34,7 +34,7 @@
   - _Requirements: 1.5, 2.1, 2.2, 2.3_
   - _Boundary: EnvValidator_
 
-- [ ] 2.2 (P) logger: JSON-line structured logger with redaction
+- [x] 2.2 (P) logger: JSON-line structured logger with redaction
   - `workers/pr-review/src/logger.ts` に `createLogger({ correlationId, traceId?, baseFields? })` を実装。`info` / `warn` / `error` / `stage(name, durationMs, extra?)` の 4 メソッドを公開
   - 出力は `process.stdout.write(JSON.stringify(payload) + '\n')`(`console.*` は使わない)で 1 ログ 1 行、`{ level, message, correlationId, timestamp, ...fields }` 構造
   - `redactKeys` allowlist(`['azure_devops_pat', 'anthropic_api_key', 'authorization', 'pat', 'apiKey']`)に該当するフィールド値は `***REDACTED***` に置換
