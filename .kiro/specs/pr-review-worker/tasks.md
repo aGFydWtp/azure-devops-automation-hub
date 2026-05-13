@@ -25,7 +25,7 @@
   - _Boundary: SsmPaths_
 
 - [ ] 2. Worker pure modules — types, validators, utilities
-- [ ] 2.1 (P) env-validator: parse CodeBuild env into ValidatedWorkerInput
+- [x] 2.1 (P) env-validator: parse CodeBuild env into ValidatedWorkerInput
   - `workers/pr-review/src/env-validator.ts` に `parseWorkerEnv(env: NodeJS.ProcessEnv): ValidatedWorkerInput` を実装。zod schema で `EVENT_TYPE`(literal union `'git.pullrequest.created' | 'git.pullrequest.updated'`)、`AZURE_ORG`、`AZURE_PROJECT`、`CORRELATION_ID`、`REPOSITORY_ID`、`PR_ID`(string → positive integer に coerce)、`SOURCE_COMMIT`、`CODEBUILD_START_TIME`(string → positive integer Unix ms epoch に coerce)を必須として parse、`MERGE_COMMIT` は optional
   - 欠落 / 空文字 / 不正値時に `EnvValidationError` を throw し、`missingFields` と `invalidFields` フィールドで欠落・不正の詳細を保持
   - 入力 `env` オブジェクトを変更しない(immutability 保証)
