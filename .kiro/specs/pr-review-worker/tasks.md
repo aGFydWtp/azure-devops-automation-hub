@@ -160,7 +160,7 @@
   - 観測可能: `vitest --run index.iteration-match` 全テスト green、`tsc -b` で `dist/index.js` 生成、`node dist/index.js` を仮想 env で起動可能
   - _Requirements: 1.1, 1.2, 1.5, 1.6, 2.4, 2.5, 3.2, 7.1, 8.2, 8.3, 8.6_
 
-- [ ] 4.2 Orchestrator integration tests for happy path and per-stage failures
+- [x] 4.2 Orchestrator integration tests for happy path and per-stage failures
   - `index.integration.test.ts`: 全モジュール vi.fn インジェクションで正常パスの Promise resolve + ログ順序 `invocation_start → stage(env-validator) → stage(secret-load) → stage(preflight) → stage(pr-meta) → stage(iterations) → stage(changes) → stage(items) → stage(diff-build) → stage(claude) → stage(post) → success`(preflight は `prThreadPoster.findExistingThreadForCorrelation` 呼出を指す)
   - `index.failure-paths.integration.test.ts`: 各 stage 別失敗注入で `stage` フィールドが期待値: (a) env-validator → `input-validation`、(b) secret-load → `input-validation`、(c) preflight `findExistingThreadForCorrelation` 401 → `azure-api` / `subStage: 'preflight'`、(d) iteration-not-found → `azure-api` / `subStage: 'iteration-not-found'`、(e) Claude 401 → `claude-api`、(f) thread POST 5xx 上限 → `comment-post`、(g) deadline 超過 → `deadline-exceeded`、(h) **早期 preflight marker 検知**(`findExistingThreadForCorrelation` 戻り値 non-null)→ `duplicate-suppressed exit 0`、**かつ `claudeReviewer.review` / `azureClient.getPullRequest` / `getIterationChanges` のいずれも呼ばれない(vi.fn の `toHaveBeenCalledTimes(0)` 検証)**、(i) **post 直前 preflight race**(早期 preflight null → Claude 成功 → post 内部 preflight が non-null)→ `post` が `{ posted: false, reason: 'duplicate-suppressed', existingThreadId }` を返却 + `success_duplicate` ログ + exit 0
   - 観測可能: `vitest --run index.integration` 両ファイルが green、各 failure path で構造化ログ `stage` が一致、preflight 早期抑止時の Claude 呼出ゼロが mock からアサーション可能
