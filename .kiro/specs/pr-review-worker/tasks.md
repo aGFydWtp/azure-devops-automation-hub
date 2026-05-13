@@ -99,7 +99,7 @@
   - _Requirements: 3.1, 3.2_
   - _Boundary: AzureDevOpsTypes_
 
-- [ ] 2.9 diff-builder: build rename-aware unified diffs from IterationChange + base/target items
+- [x] 2.9 diff-builder: build rename-aware unified diffs from IterationChange + base/target items
   - `workers/pr-review/src/diff-builder.ts` に `buildFileDiffs({ changes, resolveBase, resolveTarget })` を実装。`resolveBase` / `resolveTarget` は `(change: IterationChange) => Promise<ItemContent | null>` 型、rename 時は `change.originalPath`(base 側)と `change.path`(target 側)に分岐
   - `diff` パッケージの `createPatch(filename, oldContent, newContent)` で unified diff 組立、戻り値 `FileDiff[]` に `path` / `originalPath?` / `changeType` / `unifiedDiff` / `binary` を格納
   - バイナリ判定で `binary: true` + 空 `unifiedDiff` placeholder
