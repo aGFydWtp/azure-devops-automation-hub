@@ -130,7 +130,7 @@
   - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 4.2, 7.5, 8.4_
   - _Boundary: AzureDevOpsClient_
 
-- [ ] 3.3 (P) claude-reviewer: Anthropic SDK wrapper with retry / timeout / usage
+- [x] 3.3 (P) claude-reviewer: Anthropic SDK wrapper with retry / timeout / usage
   - `workers/pr-review/src/claude-reviewer.ts` に `createClaudeReviewer({ apiKey, logger })` を実装。`Anthropic` クライアントを constructor の `apiKey` 引数で初期化(`process.env.ANTHROPIC_API_KEY` 経路は使わない)、`maxRetries: 2`、`timeout: 150_000`
   - `review({ system, messages, signal })` で `messages.create({ model: 'claude-sonnet-4-6', system, messages, signal, max_tokens })` を呼び、戻り値 `{ text, usage, model }` を返す
   - 408/409/429/5xx は SDK 自動再試行、401/403/400 は SDK 即 throw → `ClaudePermanentError` に wrap、timeout / abort は `ClaudeTransientError` に wrap
