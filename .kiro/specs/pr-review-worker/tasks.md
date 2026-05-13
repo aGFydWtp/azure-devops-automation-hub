@@ -140,7 +140,7 @@
   - _Requirements: 1.5, 4.1, 4.3, 4.4, 4.5, 7.5, 8.4, 9.5_
   - _Boundary: ClaudeReviewer_
 
-- [ ] 3.4 pr-thread-poster: split findExistingThreadForCorrelation (preflight) and post (final + defensive recheck)
+- [x] 3.4 pr-thread-poster: split findExistingThreadForCorrelation (preflight) and post (final + defensive recheck)
   - `workers/pr-review/src/pr-thread-poster.ts` に `createPrThreadPoster({ azureClient, logger })` を実装。**2 つの public メソッドを公開**(Codex 11 巡目 Critical Issue 3):
     - `findExistingThreadForCorrelation({ prKey, correlationId }): Promise<Thread | null>` — `azureClient.listThreads(prKey)` を呼び各 thread の `comments[0].content` を `extractCorrelationIds` で検査、marker 検出時に該当 `Thread` を返却、未検出で `null`。Claude / iterations / changes 取得前の早期 preflight で Orchestrator が利用
     - `post({ prKey, reviewText, correlationId }): Promise<PostResult>` — 内部で **再度 `findExistingThreadForCorrelation` ロジックを呼んで defense-in-depth** で重複確認、検出時 `{ posted: false, reason: 'duplicate-suppressed', existingThreadId }`、未検出時 `wrapWithMarker(reviewText, correlationId)` 後 `azureClient.postThread(prKey, { comments: [{ parentCommentId: 0, content, commentType: 1 }], status: 1 })` を呼び `{ posted: true, threadId }` を返す
