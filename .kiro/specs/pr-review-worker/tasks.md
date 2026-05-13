@@ -90,7 +90,7 @@
   - _Requirements: 1.4, 7.3_
   - _Boundary: CommentMarker_
 
-- [ ] 2.8 (P) azure-devops-types: zod schemas for Azure DevOps REST responses
+- [x] 2.8 (P) azure-devops-types: zod schemas for Azure DevOps REST responses
   - `workers/pr-review/src/azure-devops-types.ts` に zod schema を定義: `GitCommitRef`(`{ commitId: string; url?: string }`、Azure REST 7.1 仕様型)、`PullRequestSummary`、`Iteration`(id / `sourceRefCommit: GitCommitRef` / `targetRefCommit: GitCommitRef` / `commonRefCommit?: GitCommitRef` / createdDate / hasMoreCommits?)、`IterationChangeListResponse`(`{ changeEntries: IterationChange[], nextSkip?: number, nextTop?: number }` — Azure pagination 用フィールド含む)、`IterationChange`(changeType / item.path / item.gitObjectType / originalPath?)、`ItemContent`、`Thread`、`Comment`、`CreateThreadRequest`
   - 各 schema に対応する TypeScript 型を `z.infer` で export、rename 制約(`changeType === 'rename'` 時 `originalPath` 必須)を schema レベルで実装
   - **`Iteration.sourceRefCommit` / `targetRefCommit` は文字列ではなく `GitCommitRef` オブジェクト**(Azure REST 7.1 仕様 `learn.microsoft.com/.../pull-request-iterations/list`)。これにより orchestrator は `iteration.sourceRefCommit.commitId === SOURCE_COMMIT` で照合する(Codex 11 巡目 Critical Issue 1)
