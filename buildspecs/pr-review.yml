@@ -1,0 +1,46 @@
+version: 0.2
+
+# CodeBuild Project caches via Project-level local cache (LOCAL_CUSTOM_CACHE
+# + LOCAL_SOURCE_CACHE) declared in PrReviewWorkerStack. This buildspec
+# enumerates the paths to cache.
+
+phases:
+  install:
+    runtime-versions:
+      nodejs: 24
+    commands:
+      - |
+        echo '{"phase":"install","status":"start","correlationId":"'"$CORRELATION_ID"'","timestamp":"'"$(date -u +%FT%TZ)"'"}'
+      - corepack enable
+      - corepack prepare pnpm@10.26.2 --activate
+      - export PNPM_STORE_PATH="/root/.local/share/pnpm/store"
+      - pnpm config set store-dir "$PNPM_STORE_PATH"
+      - pnpm install --frozen-lockfile --filter '@event-router/pr-review-worker...'
+      - |
+        echo '{"phase":"install","status":"complete","correlationId":"'"$CORRELATION_ID"'","timestamp":"'"$(date -u +%FT%TZ)"'"}'
+  build:
+    commands:
+      - |
+        echo '{"phase":"build","status":"start","correlationId":"'"$CORRELATION_ID"'","timestamp":"'"$(date -u +%FT%TZ)"'"}'
+      - pnpm --filter '@event-router/pr-review-worker...' build
+      - |
+        echo '{"phase":"build","status":"complete","correlationId":"'"$CORRELATION_ID"'","timestamp":"'"$(date -u +%FT%TZ)"'"}'
+      - |
+        echo '{"phase":"worker","status":"start","correlationId":"'"$CORRELATION_ID"'","timestamp":"'"$(date -u +%FT%TZ)"'"}'
+      - node workers/pr-review/dist/index.js
+
+cache:
+  paths:
+    # pnpm content-addressed store — primary install speedup
+    - '/root/.local/share/pnpm/store/**/*'
+    # pnpm hoisted node_modules
+    - 'node_modules/**/*'
+    - 'workers/pr-review/node_modules/**/*'
+    # tsc incremental build artifacts (worker)
+    - 'workers/pr-review/dist/**/*'
+    - 'workers/pr-review/*.tsbuildinfo'
+    - 'workers/pr-review/tsconfig.tsbuildinfo'
+    # tsc incremental build artifacts (shared, in case worker imports types)
+    - 'shared/dist/**/*'
+    - 'shared/*.tsbuildinfo'
+    - 'shared/tsconfig.tsbuildinfo'

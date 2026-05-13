@@ -188,7 +188,7 @@
   - 観測可能: `vitest --run handler` 全テスト green、SNS PublishCommand の Message JSON が `correlationId` + `source` を含むことが mock からアサーション可能
   - _Requirements: 7.2, 8.1, 8.2_
 
-- [ ] 6. Write buildspecs/pr-review.yml with cache.paths for warm install/build
+- [x] 6. Write buildspecs/pr-review.yml with cache.paths for warm install/build
   - Repository ルートに `buildspecs/pr-review.yml` を作成(`version: 0.2`、`phases` + `cache` セクション)
   - `install` phase: `runtime-versions.nodejs: 24`、commands に install 開始 JSON echo → `corepack enable` → `corepack prepare pnpm@<pinned> --activate` → `export PNPM_STORE_PATH="/root/.local/share/pnpm/store"` → `pnpm config set store-dir "$PNPM_STORE_PATH"` → `pnpm install --frozen-lockfile --filter @event-router/pr-review-worker...` → install 終了 JSON echo
   - `build` phase: commands に build 開始 JSON echo → `pnpm --filter @event-router/pr-review-worker... build`(tsc -b incremental)→ build 終了 JSON echo → worker 起動 JSON echo → `node workers/pr-review/dist/index.js`
