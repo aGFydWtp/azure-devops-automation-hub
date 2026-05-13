@@ -151,7 +151,7 @@
   - _Requirements: 1.4, 3.3, 7.3, 8.5_
 
 - [ ] 4. Orchestrator and integration tests
-- [ ] 4.1 index.ts orchestrator wiring with iteration-match logic
+- [x] 4.1 index.ts orchestrator wiring with iteration-match logic
   - `workers/pr-review/src/index.ts` を実装。トップレベルで `try { await main() } catch { logger.error; process.exit(1) }` + 正常時 `process.exit(0)`
   - フロー: (1) `parseWorkerEnv(process.env)`、(2) `createLogger`、(3) `invocation_start` ログ(Req 8.2)、(4) `deadlineEpochMs = codebuildStartTimeMs + 300_000` + `createDeadlineGuard`、(5) `checkpoint('worker-start', 60_000)`、(6) `createSecretLoader.load()`、(7) AzureDevOpsClient を PAT で初期化、(8) **`prThreadPoster.findExistingThreadForCorrelation({ prKey, correlationId })` で preflight**(返り値 non-null なら `duplicate_suppressed` ログ → exit 0、Claude 呼出前に早期抑止)、(9) `getPullRequest`、(10) `listIterations` → **`find(it => it.sourceRefCommit.commitId === input.sourceCommit)`**(`GitCommitRef.commitId` で照合、Azure REST 7.1 型準拠)、一致無しで `AzureClientError(category: 'iteration-not-found')` + `stage: 'azure-api'` / `subStage: 'iteration-not-found'`、(11) `getIterationChanges` を pagination loop で呼び出し全 page 取得(下記参照)、(12) `filterIterationChanges`、(13) `getItem` × 2 で `buildFileDiffs`(base は `iteration.targetRefCommit.commitId`、target は `iteration.sourceRefCommit.commitId` を使用)、(14) `applyTruncation`、(15) `buildPrompt`、(16) `claudeReviewer.review({ signal })`、(17) `prThreadPoster.post({ prKey, reviewText, correlationId })`(内部で defense-in-depth として再度 preflight)、(18) `success` ログに `threadId` + usage
   - 各 stage で `logger.stage(name, durationMs, { status })` を呼ぶ(Req 8.3)、dedup ストア / 独自 idempotency を持たない(Req 2.4 / 2.5)
