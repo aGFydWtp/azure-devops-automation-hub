@@ -110,7 +110,7 @@
   - _Boundary: DiffBuilder_
 
 - [ ] 3. Worker adapter modules — external system clients
-- [ ] 3.1 (P) secret-loader: SSM SecureString load with KMS decrypt
+- [x] 3.1 (P) secret-loader: SSM SecureString load with KMS decrypt
   - `workers/pr-review/src/secret-loader.ts` に `createSecretLoader({ ssmClient, patParameterName, anthropicKeyParameterName, signal, logger })` を実装。`GetParameterCommand` を `WithDecryption: true` で 2 回呼び `Secrets { azureDevOpsPat, anthropicApiKey }` を返す
   - 値を `process.env` に書き戻さない、戻り値オブジェクトは `Object.freeze`
   - 空文字 / 空白のみで `SecretNotConfiguredError` throw、`AccessDenied` / `ParameterNotFound` は再 throw、logger には parameter 名のみ記録
