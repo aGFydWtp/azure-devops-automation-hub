@@ -63,7 +63,7 @@
   - _Requirements: 4.2_
   - _Boundary: NoiseFilter_
 
-- [ ] 2.5 (P) truncation: per-file line cap + global byte cap + API page limit flag with TruncationReport
+- [x] 2.5 (P) truncation: per-file line cap + global byte cap + API page limit flag with TruncationReport
   - `workers/pr-review/src/truncation.ts` に `applyTruncation({ diffs, noiseFilterDropped, changesResult })` を実装。500 行超の `unifiedDiff` は冒頭 250 + `[... truncated N lines ...]` + 末尾 250 行、256 KB 超では `unifiedDiff` の大きい順に `[file truncated for global cap]` placeholder で置換
   - 戻り値 `{ diffs, report: TruncationReport }`。`TruncationReport` は `truncatedFiles`、`globallyDroppedFiles`、`noiseFilteredPaths`、`overFileCapPaths`、**`apiPageLimitReached`**、**`pagesFetched`**、**`totalEntriesFetched`**、`totalBytes` を統合保持
   - **`apiPageLimitReached` は `changesResult.apiPageLimitReached` を直接転記**(Azure getIterationChanges が `MAX_CHANGES_PAGES = 3` で loop 打切られた場合に true)。これにより上位の PromptBuilder / Logger / PR コメント本文に「API page 上限で changes を取り切れていない」事実が伝播する(Codex 11 巡目 Critical Issue 2 / Req 4.2 縮約事実明示)
