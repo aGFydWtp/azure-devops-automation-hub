@@ -177,7 +177,7 @@
   - 観測可能: `vitest --run enrich` 全テスト green、両関数が export
   - _Requirements: 7.2, 8.2_
 
-- [ ] 5.2 handler.ts: EventBridge event → BatchGetBuilds → enrich → SNS publish
+- [x] 5.2 handler.ts: EventBridge event → BatchGetBuilds → enrich → SNS publish
   - `lambda/codebuild-failure-notifier/src/handler.ts` に Lambda handler を実装。EventBridge event の `detail.build-id` を取り `BatchGetBuildsCommand` で build を取得、`build.environment.environmentVariables` を `enrichBuildEnvVars` に渡す
   - `derivePublisherSource(build.projectName)` で `source` ラベルを動的組立
   - 取得失敗 / build not found で `source: '<derived> (enrichment-fallback)'` + `correlationId: 'unknown'` で best-effort publish(致命扱いしない)
