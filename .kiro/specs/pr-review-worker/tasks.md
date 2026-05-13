@@ -43,7 +43,7 @@
   - _Requirements: 1.6, 5.3, 8.1, 8.2, 8.3, 8.4, 8.5_
   - _Boundary: Logger_
 
-- [ ] 2.3 (P) deadline guard: AbortSignal + checkpoints with absolute epoch deadline
+- [x] 2.3 (P) deadline guard: AbortSignal + checkpoints with absolute epoch deadline
   - `workers/pr-review/src/deadline.ts` に `createDeadlineGuard({ deadlineEpochMs })` を実装。`AbortController` を内部で生成し `signal` を公開、`deadlineEpochMs - Date.now()` の `setTimeout` で abort 発火
   - `remainingMs(): number` は `Math.max(0, deadlineEpochMs - Date.now())` を返す
   - `checkpoint(stage: string, minRequiredMs?: number)` で残予算 < `minRequiredMs` なら `DeadlineExceededError` を即 throw(`stage`、`remainingMs` フィールド付き)
