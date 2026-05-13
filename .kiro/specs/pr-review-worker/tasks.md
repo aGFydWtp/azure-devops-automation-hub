@@ -16,7 +16,7 @@
   - 観測可能: `pnpm install` がエラーなく完了し、`pnpm -r --filter @event-router/pr-review-worker --filter @event-router/codebuild-failure-notifier build` が空 src でもパッケージ認識する。`pnpm -r ls --depth 0` で両パッケージが workspace 一覧に出る
   - _Requirements: 6.3, 9.3, 9.5_
 
-- [ ] 1.2 (P) Add SSM path helpers for PR review worker secrets in shared/ssm-paths.ts
+- [x] 1.2 (P) Add SSM path helpers for PR review worker secrets in shared/ssm-paths.ts
   - `infra/cdk/src/lib/shared/ssm-paths.ts` の `SsmPaths` 名前空間に純関数ヘルパ `prReviewPatPath(env: string): string`(戻り値 `/event-router/${env}/workers/pr-review/azure-devops-pat`)、`prReviewAnthropicKeyPath(env: string): string`(戻り値 `/event-router/${env}/workers/pr-review/anthropic-api-key`)、`prReviewGithubSourceTokenPath(env: string): string`(戻り値 `/event-router/${env}/github/source-credential-token`)を追加
   - 既存の `failureTopicArn(env)`(`/event-router/${env}/notifications/failure-topic-arn`)は他の消費者向けに維持
   - 既存の `ssm-paths.test.ts` または相当の vitest スイートに、3 新規ヘルパが期待 path を返すアサーションを追加

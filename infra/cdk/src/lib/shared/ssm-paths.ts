@@ -119,6 +119,32 @@ export const SsmPaths = {
     `${ssmRoot(env)}/dispatcher/max-throttle-attempts`,
 
   /**
+   * pr-review worker 用 Azure DevOps PAT(`SecureString`)。
+   * design.md L295 / L650 / requirements 5.1。CDK 管理外、運用者が
+   * `aws ssm put-parameter --type SecureString --key-id alias/event-router-{env}-pr-review-worker`
+   * で投入する。CDK は IAM `ssm:GetParameter` の Resource フィールド束縛にのみ使用。
+   */
+  prReviewPatPath: (env: string): string => `${ssmRoot(env)}/workers/pr-review/azure-devops-pat`,
+
+  /**
+   * pr-review worker 用 Anthropic API Key(`SecureString`)。
+   * design.md L295 / L650 / requirements 5.2。CDK 管理外、運用者が
+   * `aws ssm put-parameter --type SecureString --key-id alias/event-router-{env}-pr-review-worker`
+   * で投入する。CDK は IAM `ssm:GetParameter` の Resource フィールド束縛にのみ使用。
+   */
+  prReviewAnthropicKeyPath: (env: string): string =>
+    `${ssmRoot(env)}/workers/pr-review/anthropic-api-key`,
+
+  /**
+   * CodeBuild GitHub source credential 用 PAT(`SecureString`)。
+   * design.md L1002 / L1319。account/region 単位で 1 つ運用者が登録し、
+   * `aws codebuild import-source-credentials --token <PAT> --server-type GITHUB --auth-type PERSONAL_ACCESS_TOKEN`
+   * で CodeBuild に取り込む(CDK 管理外、runbook 手順で 1 回実行)。
+   */
+  prReviewGithubSourceTokenPath: (env: string): string =>
+    `${ssmRoot(env)}/github/source-credential-token`,
+
+  /**
    * `logicalRouteId → 実 CodeBuild Project 名` の SSM パス。
    * design.md L1018。CDK Route Registry が SoT、deploy 時に SSM へ書き出し
    * (requirements 10.3 / 10.5、Phase 5.2 / 5.3 で配線)。

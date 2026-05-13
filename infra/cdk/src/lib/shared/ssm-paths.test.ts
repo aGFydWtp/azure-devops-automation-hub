@@ -85,6 +85,57 @@ describe('SsmPaths — Requirements 10.1, 10.2, 10.5, 10.9', () => {
     });
   });
 
+  describe('pr-review worker secret paths (design.md L295, L650, L1002)', () => {
+    // PR review worker 用 SSM SecureString パスの命名規約。
+    // requirements 5.1 (Azure DevOps PAT) / 5.2 (Anthropic API Key) と
+    // design.md L295(`prReviewPatPath` / `prReviewAnthropicKeyPath` 追加)、
+    // L650(期待 SSM パス)、L1002(GitHub source credential PAT)を SoT とする。
+    it('prReviewPatPath("dev") returns "/event-router/dev/workers/pr-review/azure-devops-pat"', () => {
+      expect(SsmPaths.prReviewPatPath('dev')).toBe(
+        '/event-router/dev/workers/pr-review/azure-devops-pat',
+      );
+    });
+    it('prReviewPatPath("prod") returns "/event-router/prod/workers/pr-review/azure-devops-pat"', () => {
+      expect(SsmPaths.prReviewPatPath('prod')).toBe(
+        '/event-router/prod/workers/pr-review/azure-devops-pat',
+      );
+    });
+    it('prReviewAnthropicKeyPath("dev") returns "/event-router/dev/workers/pr-review/anthropic-api-key"', () => {
+      expect(SsmPaths.prReviewAnthropicKeyPath('dev')).toBe(
+        '/event-router/dev/workers/pr-review/anthropic-api-key',
+      );
+    });
+    it('prReviewAnthropicKeyPath("staging") returns "/event-router/staging/workers/pr-review/anthropic-api-key"', () => {
+      expect(SsmPaths.prReviewAnthropicKeyPath('staging')).toBe(
+        '/event-router/staging/workers/pr-review/anthropic-api-key',
+      );
+    });
+    it('prReviewGithubSourceTokenPath("dev") returns "/event-router/dev/github/source-credential-token"', () => {
+      expect(SsmPaths.prReviewGithubSourceTokenPath('dev')).toBe(
+        '/event-router/dev/github/source-credential-token',
+      );
+    });
+    it('prReviewGithubSourceTokenPath("prod") returns "/event-router/prod/github/source-credential-token"', () => {
+      expect(SsmPaths.prReviewGithubSourceTokenPath('prod')).toBe(
+        '/event-router/prod/github/source-credential-token',
+      );
+    });
+    it('rejects empty env across all three pr-review helpers', () => {
+      expect(() => SsmPaths.prReviewPatPath('')).toThrow(/env/);
+      expect(() => SsmPaths.prReviewAnthropicKeyPath('')).toThrow(/env/);
+      expect(() => SsmPaths.prReviewGithubSourceTokenPath('')).toThrow(/env/);
+    });
+  });
+
+  describe('regression: existing helpers preserved (Task 1.2 boundary check)', () => {
+    // 新規ヘルパ追加によって既存 consumer 向けのパスが変質していないことを担保する。
+    it('failureTopicArn("dev") still returns "/event-router/dev/notifications/failure-topic-arn"', () => {
+      expect(SsmPaths.failureTopicArn('dev')).toBe(
+        '/event-router/dev/notifications/failure-topic-arn',
+      );
+    });
+  });
+
   describe('routingProjectName (design.md L1018)', () => {
     it('returns full path with logicalRouteId interpolated', () => {
       expect(SsmPaths.routingProjectName('staging', 'pr-review')).toBe(
