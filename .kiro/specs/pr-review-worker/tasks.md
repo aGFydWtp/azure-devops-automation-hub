@@ -168,7 +168,7 @@
 
 - [ ] 5. Codebuild Failure Notifier Lambda (basaba hand-off)
   - Lambda は **`event-router-platform`(basaba)所有** の汎用 enricher。本 spec で初版実装するが、Phase 2 以降の worker 追加対応は基盤側 maintainer 責務。
-- [ ] 5.1 enrich.ts pure function with derivePublisherSource mapping
+- [x] 5.1 enrich.ts pure function with derivePublisherSource mapping
   - `lambda/codebuild-failure-notifier/src/enrich.ts` に純関数 2 つを実装:
     - `enrichBuildEnvVars(envVars, projectName): EnrichedFields` — env vars 配列から `CORRELATION_ID` / `EVENT_TYPE` / `AZURE_ORG` / `AZURE_PROJECT` / `REPOSITORY_ID` / `PR_ID` / `SOURCE_COMMIT` を抽出、欠落フィールドは `'unknown'` fallback、戻り値に `enrichmentMode: 'full' | 'fallback'` 含む
     - `derivePublisherSource(projectName): string` — `pr-review-runner-*` → `'pr-review-worker'`、その他 → `'codebuild-failure-notifier (unknown-worker)'`(Phase 2 で新 worker が追加されたとき basaba maintainer がここに 1 行 mapping 追加)
