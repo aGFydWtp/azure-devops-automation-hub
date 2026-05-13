@@ -66,6 +66,13 @@ export type IterationChangeFiltered = {
  */
 const DEFAULT_FILE_CAP = 40;
 
+const CHANGE_TYPE_PRIORITY = new Map<string, number>([
+  ['add', 0],
+  ['edit', 1],
+  ['rename', 2],
+  ['delete', 3],
+]);
+
 // ---------------------------------------------------------------------------
 // Noise pattern matching
 // ---------------------------------------------------------------------------
@@ -155,20 +162,16 @@ function isNoisePath(rawPath: string): boolean {
  *   2. Otherwise, check `item.path` against the hardcoded noise pattern set
  *      (see `isNoisePath`). Matches drop with `reason: 'noise'`.
  *
- *   3. Surviving entries are appended to `kept` in input order.
+ *   3. Surviving entries are sorted by change type priority, preserving input
+ *      order within the same type.
  *
  *   4. If `kept.length > fileCap`, slice the first `fileCap` entries back
  *      into `kept` and move the tail into `dropped` with
  *      `reason: 'over-file-cap'`. Input order is preserved so downstream
  *      logs and PR comments name the same files deterministically per run.
  *
- * Note on ordering: tasks.md says "変更タイプ順で先頭 N 件を keep". In practice
- * the input array `IterationChange[]` from `getIterationChanges` is already
- * grouped/ordered by the API; the design intent is "stable / deterministic
- * keep selection", not "re-sort by changeType alphabetically". We therefore
- * preserve input order. Re-sorting would also break the rename handling
- * downstream, which depends on entries staying paired with their
- * `originalPath`.
+ * Change-type priority is add → edit → rename → delete → unknown. This keeps
+ * cap selection deterministic while avoiding alphabetical surprises.
  */
 export function filterIterationChanges(
   changes: IterationChangeLike[],
@@ -176,10 +179,10 @@ export function filterIterationChanges(
 ): IterationChangeFiltered {
   const fileCap = opts?.fileCap ?? DEFAULT_FILE_CAP;
 
-  const kept: IterationChangeLike[] = [];
+  const survivors: { change: IterationChangeLike; index: number }[] = [];
   const dropped: { path: string; reason: 'noise' | 'binary' | 'over-file-cap' }[] = [];
 
-  for (const change of changes) {
+  for (const [index, change] of changes.entries()) {
     const path = change.item.path;
 
     // (Step 1) gitObjectType-based binary skip. Anything not 'blob' is
@@ -203,11 +206,19 @@ export function filterIterationChanges(
       continue;
     }
 
-    // (Step 3) survivor — keep it (subject to cap below).
-    kept.push(change);
+    // (Step 3) survivor — collect it (subject to type ordering + cap below).
+    survivors.push({ change, index });
   }
 
-  // (Step 4) enforce fileCap on the survivors. Anything beyond the cap is
+  const ordered = [...survivors].sort((a, b) => {
+    const aPriority = CHANGE_TYPE_PRIORITY.get(a.change.changeType) ?? Number.MAX_SAFE_INTEGER;
+    const bPriority = CHANGE_TYPE_PRIORITY.get(b.change.changeType) ?? Number.MAX_SAFE_INTEGER;
+    return aPriority - bPriority || a.index - b.index;
+  });
+
+  const kept = ordered.map((entry) => entry.change);
+
+  // (Step 4) enforce fileCap on the ordered survivors. Anything beyond the cap is
   // dropped as `over-file-cap`. Negative or zero caps behave correctly here
   // (slice(0, 0) = []; slice(0) = all).
   if (kept.length > fileCap) {

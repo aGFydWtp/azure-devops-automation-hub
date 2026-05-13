@@ -46,8 +46,14 @@ function makeChange(over: {
 }
 
 /** Build an `ItemContent` with a content string. */
-function makeContent(content: string): ItemContent {
-  return { content };
+function makeContent(
+  content: string,
+  contentMetadata?: ItemContent['contentMetadata'],
+): ItemContent {
+  return {
+    content,
+    ...(contentMetadata !== undefined ? { contentMetadata } : {}),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -175,6 +181,37 @@ describe('buildFileDiffs — change-type coverage (a)', () => {
     // call against an un-diffable blob.
     expect(resolveBase).not.toHaveBeenCalled();
     expect(resolveTarget).not.toHaveBeenCalled();
+  });
+
+  it('binary blob: base64/non-text ItemContent metadata → empty unifiedDiff + binary: true', async () => {
+    const change = makeChange({ changeType: 'edit', path: 'assets/raw.bin' });
+    const resolveBase = vi.fn<(c: IterationChange) => Promise<ItemContent | null>>(async () =>
+      makeContent('AAECAwQ=', { encoding: 0, contentType: 'application/octet-stream' }),
+    );
+    const resolveTarget = vi.fn<(c: IterationChange) => Promise<ItemContent | null>>(async () =>
+      makeContent('AAECAwU=', { encoding: 0, contentType: 'application/octet-stream' }),
+    );
+
+    const result = await buildFileDiffs({ changes: [change], resolveBase, resolveTarget });
+
+    expect(resolveBase).toHaveBeenCalledTimes(1);
+    expect(resolveTarget).toHaveBeenCalledTimes(1);
+    expect(result).toHaveLength(1);
+    expect(result[0]?.binary).toBe(true);
+    expect(result[0]?.unifiedDiff).toBe('');
+  });
+
+  it('binary blob: binary extension suppresses patch even when metadata is absent', async () => {
+    const change = makeChange({ changeType: 'edit', path: 'assets/logo.png' });
+
+    const result = await buildFileDiffs({
+      changes: [change],
+      resolveBase: vi.fn(async () => makeContent('old')),
+      resolveTarget: vi.fn(async () => makeContent('new')),
+    });
+
+    expect(result[0]?.binary).toBe(true);
+    expect(result[0]?.unifiedDiff).toBe('');
   });
 });
 

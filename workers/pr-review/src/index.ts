@@ -53,11 +53,9 @@
 //    calling `process.exit` directly. This keeps tests deterministic — they
 //    can `expect(code).toBe(1)` without intercepting `process.exit`.
 //
-//  * Field-name remap: `env-validator` outputs `prId: number` (matches the
-//    `PR_ID` env var contract from `lambda/dispatcher/build-env-vars.ts`).
-//    `azure-devops-client` / `pr-thread-poster` want `pullRequestId`. The
-//    remap happens here at the boundary (single place, single line) rather
-//    than mutating the validator's output type.
+//  * `env-validator` and downstream Azure client/poster keys share the
+//    `pullRequestId` contract, keeping the PR id field name stable through the
+//    pipeline.
 //
 //  * SSM paths are hardcoded inline (not imported from `infra/cdk`) because
 //    the worker tsconfig scopes to `./src/**` and pulling in a cross-package
@@ -175,7 +173,7 @@ export async function main(deps: OrchestratorDeps = {}): Promise<number> {
       organization: input.azureOrg,
       project: input.azureProject,
       repositoryId: input.repositoryId,
-      pullRequestId: input.prId,
+      pullRequestId: input.pullRequestId,
       sourceCommit: input.sourceCommit,
       ...(input.mergeCommit !== undefined ? { mergeCommitId: input.mergeCommit } : {}),
     });
@@ -212,12 +210,11 @@ export async function main(deps: OrchestratorDeps = {}): Promise<number> {
       signal: deadline.signal,
     });
 
-    // ---- Field-name remap: validator's `prId` → poster/client `pullRequestId` ---
     const prKey: PrKey = {
       organization: input.azureOrg,
       project: input.azureProject,
       repositoryId: input.repositoryId,
-      pullRequestId: input.prId,
+      pullRequestId: input.pullRequestId,
     };
 
     // Build the Claude reviewer + thread poster eagerly so they share the

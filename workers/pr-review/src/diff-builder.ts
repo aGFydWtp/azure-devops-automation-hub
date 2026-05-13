@@ -33,10 +33,12 @@
 //
 // Binary handling:
 //
-//   Per task 2.4 alignment, we treat `item.gitObjectType !== undefined &&
-//   !== 'blob'` as non-textual. For those entries we:
+//   We first treat `item.gitObjectType !== undefined && !== 'blob'` as
+//   non-textual before fetching content. For blob items, we also inspect the
+//   resolved `ItemContent` metadata and file extension before building a patch.
+//   Binary entries:
 //     - skip BOTH resolver calls (saves a network round trip against an
-//       un-diffable blob),
+//       un-diffable non-blob),
 //     - emit `binary: true` with an empty `unifiedDiff`,
 //     - never set `originalPath` (rename + binary is degenerate; the
 //       prompt-builder + truncation downstream don't need it).
@@ -111,6 +113,48 @@ function isBinaryChange(change: IterationChange): boolean {
   return t !== undefined && t !== 'blob';
 }
 
+const BINARY_EXTENSIONS = new Set([
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.gif',
+  '.pdf',
+  '.svg',
+  '.zip',
+  '.ico',
+  '.webp',
+  '.woff',
+  '.woff2',
+]);
+
+function hasBinaryExtension(path: string): boolean {
+  const lower = path.toLowerCase();
+  for (const ext of BINARY_EXTENSIONS) {
+    if (lower.endsWith(ext)) return true;
+  }
+  return false;
+}
+
+function isBinaryContent(content: ItemContent | null): boolean {
+  if (content === null) return false;
+
+  const encoding = content.contentMetadata?.encoding;
+  if (encoding !== undefined && encoding !== 65001) return true;
+
+  const contentType = content.contentMetadata?.contentType?.toLowerCase();
+  if (
+    contentType !== undefined &&
+    (contentType.startsWith('image/') ||
+      contentType === 'application/octet-stream' ||
+      contentType === 'application/pdf' ||
+      contentType === 'application/zip')
+  ) {
+    return true;
+  }
+
+  return content.content.includes('\0');
+}
+
 /**
  * Build unified diffs for an ordered list of iteration changes.
  *
@@ -163,6 +207,19 @@ export async function buildFileDiffs(input: BuildFileDiffsInput): Promise<FileDi
         resolveBase(change),
         resolveTarget(change),
       ]);
+
+      if (
+        hasBinaryExtension(path) ||
+        isBinaryContent(baseContent) ||
+        isBinaryContent(targetContent)
+      ) {
+        return {
+          path,
+          changeType,
+          unifiedDiff: '',
+          binary: true,
+        };
+      }
 
       const oldText = baseContent?.content ?? '';
       const newText = targetContent?.content ?? '';

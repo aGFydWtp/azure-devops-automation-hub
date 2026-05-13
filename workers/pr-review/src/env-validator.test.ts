@@ -58,7 +58,7 @@ describe('parseWorkerEnv — happy path (Req 2.1, 2.3)', () => {
       azureProject: 'web-app',
       correlationId: 'sub-abc:notif-123',
       repositoryId: 'repo-uuid-1',
-      prId: 42,
+      pullRequestId: 42,
       sourceCommit: 'abc1234567890',
       codebuildStartTimeMs: 1715212800000,
       mergeCommit: 'deadbeef00',
@@ -162,7 +162,7 @@ describe('parseWorkerEnv — invalid PR_ID (Req 2.1)', () => {
 
     expect(caught).toBeInstanceOf(EnvValidationError);
     const err = caught as EnvValidationError;
-    expect(err.invalidFields.map((f) => f.field)).toContain('PR_ID');
+    expect(err.invalidFields.map((f) => f.name)).toContain('PR_ID');
   });
 
   it('reports PR_ID in invalidFields when value is a negative integer', () => {
@@ -177,7 +177,7 @@ describe('parseWorkerEnv — invalid PR_ID (Req 2.1)', () => {
 
     expect(caught).toBeInstanceOf(EnvValidationError);
     const err = caught as EnvValidationError;
-    expect(err.invalidFields.map((f) => f.field)).toContain('PR_ID');
+    expect(err.invalidFields.map((f) => f.name)).toContain('PR_ID');
   });
 
   it('reports PR_ID in invalidFields when value is zero (positive integer required)', () => {
@@ -192,7 +192,7 @@ describe('parseWorkerEnv — invalid PR_ID (Req 2.1)', () => {
 
     expect(caught).toBeInstanceOf(EnvValidationError);
     const err = caught as EnvValidationError;
-    expect(err.invalidFields.map((f) => f.field)).toContain('PR_ID');
+    expect(err.invalidFields.map((f) => f.name)).toContain('PR_ID');
   });
 });
 
@@ -209,7 +209,7 @@ describe('parseWorkerEnv — invalid CODEBUILD_START_TIME (Req 1.5)', () => {
 
     expect(caught).toBeInstanceOf(EnvValidationError);
     const err = caught as EnvValidationError;
-    expect(err.invalidFields.map((f) => f.field)).toContain('CODEBUILD_START_TIME');
+    expect(err.invalidFields.map((f) => f.name)).toContain('CODEBUILD_START_TIME');
   });
 
   it('reports CODEBUILD_START_TIME in invalidFields when value is a negative integer', () => {
@@ -224,7 +224,7 @@ describe('parseWorkerEnv — invalid CODEBUILD_START_TIME (Req 1.5)', () => {
 
     expect(caught).toBeInstanceOf(EnvValidationError);
     const err = caught as EnvValidationError;
-    expect(err.invalidFields.map((f) => f.field)).toContain('CODEBUILD_START_TIME');
+    expect(err.invalidFields.map((f) => f.name)).toContain('CODEBUILD_START_TIME');
   });
 });
 
@@ -241,7 +241,7 @@ describe('parseWorkerEnv — invalid EVENT_TYPE (Req 2.1)', () => {
 
     expect(caught).toBeInstanceOf(EnvValidationError);
     const err = caught as EnvValidationError;
-    expect(err.invalidFields.map((f) => f.field)).toContain('EVENT_TYPE');
+    expect(err.invalidFields.map((f) => f.name)).toContain('EVENT_TYPE');
   });
 });
 
@@ -263,12 +263,12 @@ describe('EnvValidationError — error shape', () => {
     expect(Array.isArray(err.missingFields)).toBe(true);
     expect(Array.isArray(err.invalidFields)).toBe(true);
     expect(err.missingFields).toContain('AZURE_ORG');
-    expect(err.invalidFields.map((f) => f.field)).toContain('PR_ID');
+    expect(err.invalidFields.map((f) => f.name)).toContain('PR_ID');
     // Each invalidFields entry MUST carry a human-readable reason so the
     // structured-log call site (task 2.5) can surface why a value was
     // rejected, not just which field.
     for (const entry of err.invalidFields) {
-      expect(typeof entry.field).toBe('string');
+      expect(typeof entry.name).toBe('string');
       expect(typeof entry.reason).toBe('string');
       expect(entry.reason.length).toBeGreaterThan(0);
     }

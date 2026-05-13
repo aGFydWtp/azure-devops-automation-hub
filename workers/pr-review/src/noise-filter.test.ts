@@ -198,30 +198,34 @@ describe('filterIterationChanges — (b) regular source files are kept', () => {
 describe('filterIterationChanges — (c) fileCap enforcement (Req 4.2)', () => {
   it('with fileCap: 5 and 8 clean inputs → kept.length === 5, 3 dropped as over-file-cap', () => {
     const changes = [
-      makeChange('/src/a.ts'),
-      makeChange('/src/b.ts'),
-      makeChange('/src/c.ts'),
-      makeChange('/src/d.ts'),
-      makeChange('/src/e.ts'),
-      makeChange('/src/f.ts'),
-      makeChange('/src/g.ts'),
-      makeChange('/src/h.ts'),
+      makeChange('/src/delete-a.ts', { changeType: 'delete' }),
+      makeChange('/src/edit-a.ts', { changeType: 'edit' }),
+      makeChange('/src/add-a.ts', { changeType: 'add' }),
+      makeChange('/src/rename-a.ts', { changeType: 'rename', originalPath: '/src/old-a.ts' }),
+      makeChange('/src/edit-b.ts', { changeType: 'edit' }),
+      makeChange('/src/add-b.ts', { changeType: 'add' }),
+      makeChange('/src/delete-b.ts', { changeType: 'delete' }),
+      makeChange('/src/unknown-a.ts', { changeType: 'sourceRename' }),
     ];
 
     const result = filterIterationChanges(changes, { fileCap: 5 });
 
     expect(result.kept).toHaveLength(5);
     expect(result.dropped).toHaveLength(3);
-    // First 5 (input-order preserving) are kept
+    // Change-type priority is add → edit → rename → delete → unknown.
     expect(result.kept.map((c) => c.item.path)).toEqual([
-      '/src/a.ts',
-      '/src/b.ts',
-      '/src/c.ts',
-      '/src/d.ts',
-      '/src/e.ts',
+      '/src/add-a.ts',
+      '/src/add-b.ts',
+      '/src/edit-a.ts',
+      '/src/edit-b.ts',
+      '/src/rename-a.ts',
     ]);
-    // Remaining 3 are dropped as over-file-cap
-    expect(result.dropped.map((d) => d.path)).toEqual(['/src/f.ts', '/src/g.ts', '/src/h.ts']);
+    // Remaining 3 are dropped as over-file-cap after change-type ordering.
+    expect(result.dropped.map((d) => d.path)).toEqual([
+      '/src/delete-a.ts',
+      '/src/delete-b.ts',
+      '/src/unknown-a.ts',
+    ]);
     for (const d of result.dropped) {
       expect(d.reason).toBe('over-file-cap');
     }

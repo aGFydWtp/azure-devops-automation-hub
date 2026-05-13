@@ -48,7 +48,7 @@ export type ValidatedWorkerInput = {
   readonly correlationId: string;
   readonly repositoryId: string;
   /** Positive integer Azure DevOps PR id (1, 2, 3, ...). */
-  readonly prId: number;
+  readonly pullRequestId: number;
   readonly sourceCommit: string;
   /** Unix epoch milliseconds; positive integer. */
   readonly codebuildStartTimeMs: number;
@@ -62,7 +62,7 @@ export type ValidatedWorkerInput = {
  * can surface *why* a value was rejected, not just which field.
  */
 export type InvalidField = {
-  readonly field: string;
+  readonly name: string;
   readonly reason: string;
 };
 
@@ -82,7 +82,7 @@ export class EnvValidationError extends Error {
       parts.push(`missing=[${missingFields.join(',')}]`);
     }
     if (invalidFields.length > 0) {
-      parts.push(`invalid=[${invalidFields.map((f) => f.field).join(',')}]`);
+      parts.push(`invalid=[${invalidFields.map((f) => f.name).join(',')}]`);
     }
     super(`Worker env validation failed: ${parts.join(' ')}`);
     this.name = 'EnvValidationError';
@@ -178,7 +178,7 @@ export function parseWorkerEnv(env: NodeJS.ProcessEnv): ValidatedWorkerInput {
       eventType = parsed.data;
     } else {
       invalidFields.push({
-        field: 'EVENT_TYPE',
+        name: 'EVENT_TYPE',
         reason: `must be one of 'git.pullrequest.created' | 'git.pullrequest.updated' (got ${JSON.stringify(eventTypeRaw)})`,
       });
     }
@@ -191,7 +191,7 @@ export function parseWorkerEnv(env: NodeJS.ProcessEnv): ValidatedWorkerInput {
     if (parsed.success) {
       azureOrg = parsed.data;
     } else {
-      invalidFields.push({ field: 'AZURE_ORG', reason: 'must be a non-empty string' });
+      invalidFields.push({ name: 'AZURE_ORG', reason: 'must be a non-empty string' });
     }
   }
 
@@ -202,7 +202,7 @@ export function parseWorkerEnv(env: NodeJS.ProcessEnv): ValidatedWorkerInput {
     if (parsed.success) {
       azureProject = parsed.data;
     } else {
-      invalidFields.push({ field: 'AZURE_PROJECT', reason: 'must be a non-empty string' });
+      invalidFields.push({ name: 'AZURE_PROJECT', reason: 'must be a non-empty string' });
     }
   }
 
@@ -213,7 +213,7 @@ export function parseWorkerEnv(env: NodeJS.ProcessEnv): ValidatedWorkerInput {
     if (parsed.success) {
       correlationId = parsed.data;
     } else {
-      invalidFields.push({ field: 'CORRELATION_ID', reason: 'must be a non-empty string' });
+      invalidFields.push({ name: 'CORRELATION_ID', reason: 'must be a non-empty string' });
     }
   }
 
@@ -224,7 +224,7 @@ export function parseWorkerEnv(env: NodeJS.ProcessEnv): ValidatedWorkerInput {
     if (parsed.success) {
       repositoryId = parsed.data;
     } else {
-      invalidFields.push({ field: 'REPOSITORY_ID', reason: 'must be a non-empty string' });
+      invalidFields.push({ name: 'REPOSITORY_ID', reason: 'must be a non-empty string' });
     }
   }
 
@@ -235,7 +235,7 @@ export function parseWorkerEnv(env: NodeJS.ProcessEnv): ValidatedWorkerInput {
     if (parsed.success) {
       sourceCommit = parsed.data;
     } else {
-      invalidFields.push({ field: 'SOURCE_COMMIT', reason: 'must be a non-empty string' });
+      invalidFields.push({ name: 'SOURCE_COMMIT', reason: 'must be a non-empty string' });
     }
   }
 
@@ -247,7 +247,7 @@ export function parseWorkerEnv(env: NodeJS.ProcessEnv): ValidatedWorkerInput {
       prId = parsed.data;
     } else {
       invalidFields.push({
-        field: 'PR_ID',
+        name: 'PR_ID',
         reason: `must be a positive integer (got ${JSON.stringify(prIdRaw)})`,
       });
     }
@@ -261,7 +261,7 @@ export function parseWorkerEnv(env: NodeJS.ProcessEnv): ValidatedWorkerInput {
       codebuildStartTimeMs = parsed.data;
     } else {
       invalidFields.push({
-        field: 'CODEBUILD_START_TIME',
+        name: 'CODEBUILD_START_TIME',
         reason: `must be a positive integer Unix ms epoch (got ${JSON.stringify(startTimeRaw)})`,
       });
     }
@@ -286,7 +286,7 @@ export function parseWorkerEnv(env: NodeJS.ProcessEnv): ValidatedWorkerInput {
     azureProject: azureProject as string,
     correlationId: correlationId as string,
     repositoryId: repositoryId as string,
-    prId: prId as number,
+    pullRequestId: prId as number,
     sourceCommit: sourceCommit as string,
     codebuildStartTimeMs: codebuildStartTimeMs as number,
     mergeCommit,
