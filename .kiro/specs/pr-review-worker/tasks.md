@@ -73,7 +73,7 @@
   - _Requirements: 4.2, 9.4_
   - _Boundary: Truncation_
 
-- [ ] 2.6 (P) prompt-builder: system + user message assembly with cache_control and API page limit notice
+- [x] 2.6 (P) prompt-builder: system + user message assembly with cache_control and API page limit notice
   - `workers/pr-review/src/prompt-builder.ts` に `buildPrompt({ pr, diffs, truncationReport })` を実装。System に レビュアー役割 + 4 観点指示(変更概要要約 / 潜在問題 / テスト評価 / 既存パターン整合性)+ Markdown 出力指示 + `cache_control: { type: 'ephemeral' }` を末尾付与
   - User に PR title / description / branches / 変更ファイル一覧 / `FileDiff.unifiedDiff` / `TruncationReport` 縮約サマリ
   - **`truncationReport.apiPageLimitReached === true` の場合は User message 冒頭に明示文を必ず含める**: 例 `> [WARNING] Azure DevOps API の changes pagination 上限({pagesFetched} pages、約 {totalEntriesFetched} entries)に到達したため、PR の実 changes 件数より少ない可能性があります。本レビューはこの subset に対する一次レビューです。` この明示文は Claude プロンプトと最終的に PR コメント本文の双方に Claude 経由で残るよう設計(Codex 11 巡目 Critical Issue 2 / Req 4.2 縮約事実明示)
