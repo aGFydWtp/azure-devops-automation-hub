@@ -11,8 +11,8 @@
 //   repositoryId / pullRequestId / sourceCommit.
 // - Req 8.3: every stage emits a `logger.stage(name, durationMs, ...)` so the
 //   per-stage timing dashboard works without parsing message strings. The
-//   relative ordering of the stage events forms the worker's observable
-//   pipeline order: invocation_start → secret-load → preflight → pr-meta →
+//   orchestrator-owned stage contract is:
+//   invocation_start → env-validator → secret-load → preflight → pr-meta →
 //   iterations → changes → items → diff-build → claude → post → success.
 // - Req 9.1: this is an orchestrator-level integration test exercising the
 //   wired `main()` with every adapter mocked at the public seam (the same
@@ -257,14 +257,16 @@ describe('index.integration — happy path', () => {
     // mocked, but the assertion is order-preserving without being strict.
     const stageMessages = calls.filter((c) => c.method === 'stage').map((c) => c.message);
     const expectedStageOrder = [
-      'secret-loader.load',
-      'pr-thread.preflight',
-      'get-pull-request',
-      'list-iterations',
-      'get-iteration-changes',
-      'build-file-diffs',
-      'pr-thread.post-recheck',
-      'pr-thread.post',
+      'env-validator',
+      'secret-load',
+      'preflight',
+      'pr-meta',
+      'iterations',
+      'changes',
+      'items',
+      'diff-build',
+      'claude',
+      'post',
     ];
     // Find each expected stage in the captured list in increasing index order.
     let cursor = -1;
@@ -277,11 +279,15 @@ describe('index.integration — happy path', () => {
       cursor = idx;
     }
 
-    // ----- (4) The Claude call emits its own stage record -----
-    // The mocked Claude reviewer doesn't log a stage itself (the real
-    // ClaudeReviewer does), so we only assert that `review()` was called.
-    // The orchestrator does NOT emit a separate stage record for the claude
-    // call — that's owned by the ClaudeReviewer module.
+    // ----- (4) The orchestrator emits its own claude stage record -----
+    // The mocked Claude reviewer does not log adapter-owned `claude-api`
+    // records, so this assertion proves the orchestrator contract itself
+    // still exposes `stage: 'claude'`.
+    const claudeStage = calls.find((c) => c.method === 'stage' && c.message === 'claude');
+    expect(claudeStage?.fields).toMatchObject({
+      status: 'ok',
+      model: 'claude-sonnet-4-6',
+    });
 
     // ----- (5) Final success log -----
     const successLog = calls.find((c) => c.message === 'success');
@@ -302,11 +308,9 @@ describe('index.integration — happy path', () => {
     expect(invocationIdx).toBeGreaterThanOrEqual(0);
     expect(firstStageIdx).toBeGreaterThan(invocationIdx);
 
-    // ----- (8) success log comes after the final post stage -----
+    // ----- (8) success log comes after the orchestrator post stage -----
     const successIdx = calls.findIndex((c) => c.message === 'success');
-    const postStageIdx = calls.findIndex(
-      (c) => c.method === 'stage' && c.message === 'pr-thread.post',
-    );
+    const postStageIdx = calls.findIndex((c) => c.method === 'stage' && c.message === 'post');
     expect(postStageIdx).toBeGreaterThan(-1);
     expect(successIdx).toBeGreaterThan(postStageIdx);
   });

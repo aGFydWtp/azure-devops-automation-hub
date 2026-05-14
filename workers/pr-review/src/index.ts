@@ -162,6 +162,7 @@ export async function main(deps: OrchestratorDeps = {}): Promise<number> {
   try {
     // ---- (1) Env validation ------------------------------------------------
     const env = deps.env ?? process.env;
+    const envValidationStartedAt = Date.now();
     const input = parseWorkerEnv(env);
 
     // ---- (2) Logger --------------------------------------------------------
@@ -177,6 +178,7 @@ export async function main(deps: OrchestratorDeps = {}): Promise<number> {
       sourceCommit: input.sourceCommit,
       ...(input.mergeCommit !== undefined ? { mergeCommitId: input.mergeCommit } : {}),
     });
+    logger.stage('env-validator', Date.now() - envValidationStartedAt, { status: 'ok' });
 
     // ---- (4) Deadline guard (Req 1.5) -------------------------------------
     const deadlineEpochMs = input.codebuildStartTimeMs + 300_000;
@@ -199,7 +201,9 @@ export async function main(deps: OrchestratorDeps = {}): Promise<number> {
       signal: deadline.signal,
       logger,
     });
+    const secretLoadStartedAt = Date.now();
     const secrets = await secretLoader.load();
+    logger.stage('secret-load', Date.now() - secretLoadStartedAt, { status: 'ok' });
 
     // ---- (7) Azure DevOps client init ------------------------------------
     // PAT is forwarded as constructor arg, never logged, never written to
@@ -238,6 +242,10 @@ export async function main(deps: OrchestratorDeps = {}): Promise<number> {
       prKey,
       correlationId: input.correlationId,
     });
+    logger.stage('preflight', Date.now() - preflightStartedAt, {
+      status: existing === null ? 'miss' : 'duplicate',
+      ...(existing !== null ? { threadId: existing.id } : {}),
+    });
     if (existing !== null) {
       logger.info('duplicate_suppressed', {
         threadId: existing.id,
@@ -249,20 +257,20 @@ export async function main(deps: OrchestratorDeps = {}): Promise<number> {
     }
 
     // ---- (9) Get PR metadata ----------------------------------------------
-    currentSubStage = 'get-pull-request';
+    currentSubStage = 'pr-meta';
     const prStartedAt = Date.now();
     const pr = await azureClient.getPullRequest(prKey);
-    logger.stage('get-pull-request', Date.now() - prStartedAt, { status: 'ok' });
+    logger.stage('pr-meta', Date.now() - prStartedAt, { status: 'ok' });
 
     // ---- (10) List iterations + match by sourceCommit ---------------------
     // `Iteration.sourceRefCommit` is a `GitCommitRef` object (azure-devops-types
     // schema). Bare-string `sourceRefCommit` values throw at the zod-parse
     // stage inside `listIterations`, surfacing as `AzureClientError(category:
     // 'parse-error')`.
-    currentSubStage = 'list-iterations';
+    currentSubStage = 'iterations';
     const iterationsStartedAt = Date.now();
     const iterations = await azureClient.listIterations(prKey);
-    logger.stage('list-iterations', Date.now() - iterationsStartedAt, {
+    logger.stage('iterations', Date.now() - iterationsStartedAt, {
       status: 'ok',
       iterationCount: iterations.length,
     });
@@ -280,10 +288,10 @@ export async function main(deps: OrchestratorDeps = {}): Promise<number> {
     }
 
     // ---- (11) Get iteration changes (paginated internally) ---------------
-    currentSubStage = 'get-iteration-changes';
+    currentSubStage = 'changes';
     const changesStartedAt = Date.now();
     const changesResult = await azureClient.getIterationChanges(prKey, iteration.id);
-    logger.stage('get-iteration-changes', Date.now() - changesStartedAt, {
+    logger.stage('changes', Date.now() - changesStartedAt, {
       status: 'ok',
       pagesFetched: changesResult.pagesFetched,
       totalEntriesFetched: changesResult.totalEntriesFetched,
@@ -302,7 +310,7 @@ export async function main(deps: OrchestratorDeps = {}): Promise<number> {
       project: input.azureProject,
       repositoryId: input.repositoryId,
     };
-    currentSubStage = 'build-file-diffs';
+    currentSubStage = 'items';
     const buildDiffStartedAt = Date.now();
     const fileDiffs = await buildFileDiffs({
       // The noise-filter return type is the wider `IterationChangeLike`; cast
@@ -318,7 +326,11 @@ export async function main(deps: OrchestratorDeps = {}): Promise<number> {
       resolveTarget: async (change) =>
         azureClient.getItem(repoKey, change.item.path, iteration.sourceRefCommit.commitId),
     });
-    logger.stage('build-file-diffs', Date.now() - buildDiffStartedAt, {
+    logger.stage('items', Date.now() - buildDiffStartedAt, {
+      status: 'ok',
+      requestedChanges: filtered.kept.length,
+    });
+    logger.stage('diff-build', 0, {
       status: 'ok',
       diffCount: fileDiffs.length,
     });
@@ -348,19 +360,32 @@ export async function main(deps: OrchestratorDeps = {}): Promise<number> {
     // otherwise, wasting both Claude tokens and budget).
     deadline.checkpoint('claude-call', 30_000);
     currentSubStage = 'claude-call';
+    const claudeStartedAt = Date.now();
     const review = await claudeReviewer.review({
       system: prompt.system,
       messages: prompt.messages,
       signal: deadline.signal,
     });
+    logger.stage('claude', Date.now() - claudeStartedAt, {
+      status: 'ok',
+      model: review.model,
+      usage: review.usage,
+    });
 
     // ---- (17) Post thread (with defense-in-depth preflight inside) -------
     deadline.checkpoint('post-thread', 10_000);
     currentSubStage = 'comment-post';
+    const postStartedAt = Date.now();
     const postResult = await threadPoster.post({
       prKey,
       reviewText: review.text,
       correlationId: input.correlationId,
+    });
+    logger.stage('post', Date.now() - postStartedAt, {
+      status: postResult.posted ? 'posted' : 'duplicate-suppressed',
+      ...(postResult.posted
+        ? { threadId: postResult.threadId }
+        : { existingThreadId: postResult.existingThreadId }),
     });
 
     // ---- (18) Success log -------------------------------------------------

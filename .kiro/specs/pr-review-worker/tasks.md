@@ -357,3 +357,39 @@
     - Result: PASS
     - Command: `pnpm --filter @event-router/pr-review-worker check`
     - Result: PASS
+
+- **Task 4 RED/READY_FOR_REVIEW evidence**:
+  - STATUS: READY_FOR_REVIEW
+  - TASK: `pr-review-worker` task 4 (`4.1`-`4.2`)
+  - BASELINE_TASK_4_1: `33b8497 feat(pr-review-worker): task 3.4 pr-thread-poster with preflight + defense-in-depth`
+  - BASELINE_TASK_4_2: `c8d0982 feat(pr-review-worker): task 4.1 orchestrator wiring with stage tracking`
+  - RED_PHASE_OUTPUT:
+    - Command: `git cat-file -e 33b8497:workers/pr-review/src/index.iteration-match.test.ts`
+    - Output:
+      ```text
+      fatal: path 'workers/pr-review/src/index.iteration-match.test.ts' exists on disk, but not in '33b8497'
+      ```
+    - Command: `git cat-file -e 33b8497:workers/pr-review/src/index.preflight.test.ts`
+    - Output:
+      ```text
+      fatal: path 'workers/pr-review/src/index.preflight.test.ts' exists on disk, but not in '33b8497'
+      ```
+    - Command: `git cat-file -e c8d0982:workers/pr-review/src/index.integration.test.ts`
+    - Output:
+      ```text
+      fatal: path 'workers/pr-review/src/index.integration.test.ts' exists on disk, but not in 'c8d0982'
+      ```
+    - Command: `git cat-file -e c8d0982:workers/pr-review/src/index.failure-paths.integration.test.ts`
+    - Output:
+      ```text
+      fatal: path 'workers/pr-review/src/index.failure-paths.integration.test.ts' exists on disk, but not in 'c8d0982'
+      ```
+    - Baseline file evidence: task 4.1 baseline では `index.iteration-match.test.ts` / `index.preflight.test.ts` が未実装、task 4.2 baseline では `index.integration.test.ts` / `index.failure-paths.integration.test.ts` が未実装。よって task 4 の acceptance tests は実装前 baseline では対象テスト未存在により成立しない。
+  - GREEN_PHASE_OUTPUT:
+    - Command: `pnpm --filter @event-router/pr-review-worker test -- --run index.iteration-match index.preflight index.integration index.failure-paths`
+    - Result: PASS, 17 test files / 278 tests
+    - Command: `pnpm --filter @event-router/pr-review-worker typecheck`
+    - Result: PASS
+    - Command: `pnpm --filter @event-router/pr-review-worker check`
+    - Result: PASS
+  - Review remediation: `index.ts` に orchestrator-owned stage contract(`env-validator` / `secret-load` / `preflight` / `pr-meta` / `iterations` / `changes` / `items` / `diff-build` / `claude` / `post`)を追加し、`index.integration.test.ts` を Task 4.2 の期待順序に戻した。これにより mock Claude reviewer 経路でも `stage: 'claude'` の欠落を検出できる。
