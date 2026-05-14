@@ -272,3 +272,27 @@
   - (6) **deadline / timing 観測手順(cold/warm cache、Codex 12 巡目 Critical Issue 1)**: `install_complete` / `build_complete` / `worker_start` / `azure_fetch_complete` / `claude_complete` / `comment_post_complete` の各ログ行と `CODEBUILD_START_TIME` 起点経過 ms の CloudWatch Logs Insights 集計クエリ。**cold cache(deploy 直後の 1 回目)と warm cache(2 回目以降)を別 query で計測する手順** — warm cache で install ≤ 15 秒 + tsc -b ≤ 5 秒 を確認、cold cache で worker-start checkpoint trip + `stage: 'deadline-exceeded'` で fail-fast されることを確認、`aws codebuild batch-get-builds` で `cache.modes` 設定が `LOCAL_CUSTOM_CACHE` を含むことを確認
   - 観測可能: `docs/pr-review-runbook.md` が repo に存在し 6 セクション全てを含む、各セクションが具体的 CLI コマンドと SSM パス / Project 名を含む、re-deploy boundary セクションが 2 反映経路を明示
   - _Requirements: 1.5, 5.5, 6.4, 9.2_
+
+## Implementation Notes
+
+- **Task 2 RED/READY_FOR_REVIEW evidence**:
+  - STATUS: READY_FOR_REVIEW
+  - TASK: `pr-review-worker` task 2 (`2.1`-`2.9`)
+  - BASELINE: `34a9844 feat(pr-review-worker): task 1.2 SSM path helpers for PR review secrets`
+  - RED_PHASE_OUTPUT:
+    - Command: `pnpm --filter @event-router/pr-review-worker exec vitest run src/env-validator.test.ts src/logger.test.ts src/deadline.test.ts src/noise-filter.test.ts src/truncation.test.ts src/prompt-builder.test.ts src/comment-marker.test.ts src/azure-devops-types.test.ts src/diff-builder.test.ts`
+    - Output excerpt from `/private/tmp/pr-review-worker-red-34a9844`:
+      ```text
+      undefined
+      /private/tmp/pr-review-worker-red-34a9844/workers/pr-review:
+       ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command "vitest" not found
+      ```
+    - Baseline file evidence: `34a9844` の `workers/pr-review/src/` は `index.ts` のみで、task 2 の対象 test/source files は未実装。
+  - GREEN_PHASE_OUTPUT:
+    - Command: `pnpm --filter @event-router/pr-review-worker test`
+    - Result: PASS, 17 test files / 276 tests
+    - Command: `pnpm --filter @event-router/pr-review-worker typecheck`
+    - Result: PASS
+    - Command: `pnpm --filter @event-router/pr-review-worker check`
+    - Result: PASS
+  - Review remediation: `5981a6f fix(pr-review-worker): align task 2 review contracts` で `ValidatedWorkerInput.pullRequestId` / `invalidFields[].name`、binary blob 判定、NoiseFilter の変更タイプ順 cap を design/task contract に追随。
