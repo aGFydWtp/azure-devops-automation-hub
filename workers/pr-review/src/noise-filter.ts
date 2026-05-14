@@ -154,7 +154,7 @@ function isNoisePath(rawPath: string): boolean {
  *
  * Algorithm (single pass, input-order preserving):
  *
- *   1. For each entry, check `item.gitObjectType`. Anything not `'blob'`
+ *   1. For each entry, check `item.gitObjectType`. Anything not exactly `'blob'`
  *      (tree, commit/submodule, or missing) is dropped immediately with
  *      `reason: 'binary'`. These cannot be diffed as text and would just
  *      burn `getItem` calls.
@@ -187,7 +187,7 @@ export function filterIterationChanges(
 
     // (Step 1) gitObjectType-based binary skip. Anything not 'blob' is
     // structurally not a reviewable file in Git's object model.
-    if (change.item.gitObjectType !== undefined && change.item.gitObjectType !== 'blob') {
+    if (change.item.gitObjectType !== 'blob') {
       // Path-noise patterns take precedence so paths like `/dist/output`
       // (gitObjectType: 'tree') are surfaced under their more descriptive
       // 'noise' bucket. This matches the test contract in (d) where a

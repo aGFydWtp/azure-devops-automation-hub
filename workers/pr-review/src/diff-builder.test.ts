@@ -39,7 +39,7 @@ function makeChange(over: {
     changeType: over.changeType,
     item: {
       path: over.path,
-      ...(over.gitObjectType !== undefined ? { gitObjectType: over.gitObjectType } : {}),
+      gitObjectType: over.gitObjectType ?? 'blob',
     },
     ...(over.originalPath !== undefined ? { originalPath: over.originalPath } : {}),
   } as IterationChange;
@@ -179,6 +179,34 @@ describe('buildFileDiffs — change-type coverage (a)', () => {
     expect(result[0]?.unifiedDiff).toBe('');
     // Resolvers must NOT be invoked for binary entries — saves a network
     // call against an un-diffable blob.
+    expect(resolveBase).not.toHaveBeenCalled();
+    expect(resolveTarget).not.toHaveBeenCalled();
+  });
+
+  it('binary: missing gitObjectType → empty unifiedDiff + binary: true, resolvers NOT called', async () => {
+    const change = {
+      changeType: 'edit',
+      item: {
+        path: 'src/missing-type.ts',
+      },
+    } as IterationChange;
+    const resolveBase = vi.fn<(c: IterationChange) => Promise<ItemContent | null>>(async () =>
+      makeContent('should not be read'),
+    );
+    const resolveTarget = vi.fn<(c: IterationChange) => Promise<ItemContent | null>>(async () =>
+      makeContent('should not be read'),
+    );
+
+    const result = await buildFileDiffs({
+      changes: [change],
+      resolveBase,
+      resolveTarget,
+    });
+
+    expect(result).toHaveLength(1);
+    expect(result[0]?.path).toBe('src/missing-type.ts');
+    expect(result[0]?.binary).toBe(true);
+    expect(result[0]?.unifiedDiff).toBe('');
     expect(resolveBase).not.toHaveBeenCalled();
     expect(resolveTarget).not.toHaveBeenCalled();
   });

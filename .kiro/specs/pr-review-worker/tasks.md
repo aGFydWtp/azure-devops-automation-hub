@@ -280,14 +280,17 @@
   - TASK: `pr-review-worker` task 2 (`2.1`-`2.9`)
   - BASELINE: `34a9844 feat(pr-review-worker): task 1.2 SSM path helpers for PR review secrets`
   - RED_PHASE_OUTPUT:
-    - Command: `pnpm --filter @event-router/pr-review-worker exec vitest run src/env-validator.test.ts src/logger.test.ts src/deadline.test.ts src/noise-filter.test.ts src/truncation.test.ts src/prompt-builder.test.ts src/comment-marker.test.ts src/azure-devops-types.test.ts src/diff-builder.test.ts`
-    - Output excerpt from `/private/tmp/pr-review-worker-red-34a9844`:
+    - Command: `git ls-tree -r --name-only 34a9844 workers/pr-review/src`
+    - Output:
       ```text
-      undefined
-      /private/tmp/pr-review-worker-red-34a9844/workers/pr-review:
-       ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command "vitest" not found
+      workers/pr-review/src/index.ts
       ```
-    - Baseline file evidence: `34a9844` の `workers/pr-review/src/` は `index.ts` のみで、task 2 の対象 test/source files は未実装。
+    - Command: `git cat-file -e 34a9844:workers/pr-review/src/env-validator.ts`
+    - Output:
+      ```text
+      fatal: path 'workers/pr-review/src/env-validator.ts' exists on disk, but not in '34a9844'
+      ```
+    - Baseline file evidence: `34a9844` の `workers/pr-review/src/` は `index.ts` のみで、task 2 の対象 test/source files は未実装。よって task 2 の acceptance tests は実装前 baseline では対象モジュール未存在により成立しない。
   - GREEN_PHASE_OUTPUT:
     - Command: `pnpm --filter @event-router/pr-review-worker test`
     - Result: PASS, 17 test files / 276 tests
@@ -296,3 +299,4 @@
     - Command: `pnpm --filter @event-router/pr-review-worker check`
     - Result: PASS
   - Review remediation: `5981a6f fix(pr-review-worker): align task 2 review contracts` で `ValidatedWorkerInput.pullRequestId` / `invalidFields[].name`、binary blob 判定、NoiseFilter の変更タイプ順 cap を design/task contract に追随。
+  - Review remediation 2: `gitObjectType` 欠落時も `gitObjectType !== 'blob'` 契約どおり binary 扱いに統一し、`noise-filter.test.ts` / `diff-builder.test.ts` に missing `gitObjectType` ケースを追加。

@@ -278,6 +278,22 @@ describe('filterIterationChanges — (c) fileCap enforcement (Req 4.2)', () => {
 });
 
 describe('filterIterationChanges — (d) non-blob gitObjectType is binary', () => {
+  it('drops items with missing gitObjectType as binary per the pre-getItem contract', () => {
+    const changes: IterationChangeLike[] = [
+      {
+        changeType: 'edit',
+        item: {
+          path: '/src/missing-type.ts',
+        },
+      },
+    ];
+
+    const result = filterIterationChanges(changes);
+
+    expect(result.kept).toHaveLength(0);
+    expect(result.dropped).toEqual([{ path: '/src/missing-type.ts', reason: 'binary' }]);
+  });
+
   it('drops items with gitObjectType="tree" as binary', () => {
     const changes = [
       makeChange('/src/some-dir', { gitObjectType: 'tree' }),

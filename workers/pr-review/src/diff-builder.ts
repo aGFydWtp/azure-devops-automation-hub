@@ -103,14 +103,13 @@ export interface BuildFileDiffsInput {
  * future addition — is treated as binary because we cannot construct a
  * textual unified diff for it.
  *
- * If `gitObjectType` is `undefined` we assume blob (Azure occasionally
- * omits the field for plain file edits in older API versions). This
- * matches the conservative "treat as textual unless told otherwise"
- * stance used in `noise-filter.ts`.
+ * Missing `gitObjectType` is treated as non-reviewable at this boundary. The
+ * approved Phase 2 contract says only explicit `'blob'` entries may proceed
+ * into text diff construction.
  */
 function isBinaryChange(change: IterationChange): boolean {
   const t = change.item.gitObjectType;
-  return t !== undefined && t !== 'blob';
+  return t !== 'blob';
 }
 
 const BINARY_EXTENSIONS = new Set([
