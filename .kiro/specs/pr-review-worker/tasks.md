@@ -300,3 +300,60 @@
     - Result: PASS
   - Review remediation: `5981a6f fix(pr-review-worker): align task 2 review contracts` で `ValidatedWorkerInput.pullRequestId` / `invalidFields[].name`、binary blob 判定、NoiseFilter の変更タイプ順 cap を design/task contract に追随。
   - Review remediation 2: `gitObjectType` 欠落時も `gitObjectType !== 'blob'` 契約どおり binary 扱いに統一し、`noise-filter.test.ts` / `diff-builder.test.ts` に missing `gitObjectType` ケースを追加。
+
+- **Task 3 RED/READY_FOR_REVIEW evidence**:
+  - STATUS: READY_FOR_REVIEW
+  - TASK: `pr-review-worker` task 3 (`3.1`-`3.4`)
+  - BASELINE: `3a23287 feat(pr-review-worker): task 2.9 diff-builder with rename-aware createPatch`
+  - RED_PHASE_OUTPUT:
+    - Command: `git ls-tree -r --name-only 3a23287 workers/pr-review/src`
+    - Output excerpt:
+      ```text
+      workers/pr-review/src/azure-devops-types.test.ts
+      workers/pr-review/src/azure-devops-types.ts
+      workers/pr-review/src/comment-marker.test.ts
+      workers/pr-review/src/comment-marker.ts
+      workers/pr-review/src/deadline.test.ts
+      workers/pr-review/src/deadline.ts
+      workers/pr-review/src/diff-builder.test.ts
+      workers/pr-review/src/diff-builder.ts
+      workers/pr-review/src/env-validator.test.ts
+      workers/pr-review/src/env-validator.ts
+      workers/pr-review/src/index.ts
+      workers/pr-review/src/logger.test.ts
+      workers/pr-review/src/logger.ts
+      workers/pr-review/src/noise-filter.test.ts
+      workers/pr-review/src/noise-filter.ts
+      workers/pr-review/src/prompt-builder.test.ts
+      workers/pr-review/src/prompt-builder.ts
+      workers/pr-review/src/truncation.test.ts
+      workers/pr-review/src/truncation.ts
+      ```
+    - Command: `git cat-file -e 3a23287:workers/pr-review/src/secret-loader.ts`
+    - Output:
+      ```text
+      fatal: path 'workers/pr-review/src/secret-loader.ts' exists on disk, but not in '3a23287'
+      ```
+    - Command: `git cat-file -e 3a23287:workers/pr-review/src/azure-devops-client.ts`
+    - Output:
+      ```text
+      fatal: path 'workers/pr-review/src/azure-devops-client.ts' exists on disk, but not in '3a23287'
+      ```
+    - Command: `git cat-file -e 3a23287:workers/pr-review/src/claude-reviewer.ts`
+    - Output:
+      ```text
+      fatal: path 'workers/pr-review/src/claude-reviewer.ts' exists on disk, but not in '3a23287'
+      ```
+    - Command: `git cat-file -e 3a23287:workers/pr-review/src/pr-thread-poster.ts`
+    - Output:
+      ```text
+      fatal: path 'workers/pr-review/src/pr-thread-poster.ts' exists on disk, but not in '3a23287'
+      ```
+    - Baseline file evidence: `3a23287` では task 3 adapter modules(`secret-loader` / `azure-devops-client` / `claude-reviewer` / `pr-thread-poster`)と対応 test files が未実装。よって task 3 の acceptance tests は実装前 baseline では対象モジュール未存在により成立しない。
+  - GREEN_PHASE_OUTPUT:
+    - Command: `pnpm --filter @event-router/pr-review-worker exec vitest run src/secret-loader.test.ts src/azure-devops-client.test.ts src/claude-reviewer.test.ts src/pr-thread-poster.test.ts`
+    - Result: PASS, 4 test files / 70 tests
+    - Command: `pnpm --filter @event-router/pr-review-worker typecheck`
+    - Result: PASS
+    - Command: `pnpm --filter @event-router/pr-review-worker check`
+    - Result: PASS
